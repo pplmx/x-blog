@@ -526,6 +526,23 @@ class TestInProgress:
         body = (await client.get(f"{HISTORY}/in-progress", headers=_auth(token))).json()
         assert [i["id"] for i in body["items"]] == [post.id]
 
+    async def test_fraction_only_position_is_in_progress(self, client, db_session):
+        token = await _token(client)
+        post = await _create_post(db_session, slug="ip-fraction")
+        await client.post(f"{HISTORY}/{post.id}", json={"scroll_fraction": 0.5}, headers=_auth(token))
+        body = (await client.get(f"{HISTORY}/in-progress", headers=_auth(token))).json()
+        assert [i["id"] for i in body["items"]] == [post.id]
+        assert body["total"] == 1
+
+        await client.post(
+            f"{HISTORY}/{post.id}",
+            json={"scroll_position": 0, "scroll_fraction": 0.0},
+            headers=_auth(token),
+        )
+        cleared = (await client.get(f"{HISTORY}/in-progress", headers=_auth(token))).json()
+        assert cleared["items"] == []
+        assert cleared["total"] == 0
+
     async def test_newest_first_and_revisit_bumps_to_front(self, client, db_session):
         token = await _token(client)
         older = await _create_post(db_session, slug="ip-older")

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app import models
+from app import auth, models
 
 
 async def get_push_subscription_by_endpoint(
@@ -45,7 +45,23 @@ async def count_anonymous_push_subscriptions_for_ip(db: AsyncSession, ip_key: st
 
 
 async def list_push_subscriptions(db: AsyncSession) -> list[models.PushSubscription]:
-    return list((await db.execute(select(models.PushSubscription))).scalars().all())
+    """All deliverable subscriptions: anonymous rows plus rows bound to active readers."""
+    return list(
+        (
+            await db.execute(
+                select(models.PushSubscription)
+                .outerjoin(auth.ReaderAccount, auth.ReaderAccount.id == models.PushSubscription.reader_id)
+                .where(
+                    or_(
+                        models.PushSubscription.reader_id.is_(None),
+                        auth.ReaderAccount.is_active.is_(True),
+                    )
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
 
 
 async def delete_push_subscription_by_proof(

@@ -398,6 +398,38 @@ class TestNotifyAuth:
 
 
 class TestNotifyDispatch:
+    async def test_broadcast_skips_deactivated_reader_subscriptions(self, client, auth_headers, db_session):
+        from app.auth import ReaderAccount
+
+        reg = await client.post(
+            "/api/reader/register",
+            json={"email": "push-inactive@example.com", "password": "readerpass123"},
+        )
+        assert reg.status_code == 201, reg.text
+        reader_id = reg.json()["reader"]["id"]
+        subscribed = await client.post(
+            "/api/push/subscribe",
+            json=_subscribe_body(),
+            headers={"Authorization": f"Bearer {reg.json()['access_token']}"},
+        )
+        assert subscribed.status_code == 200, subscribed.text
+        reader = await db_session.get(ReaderAccount, reader_id)
+        assert reader is not None
+        reader.is_active = False
+        await db_session.commit()
+        await client.post("/api/push/subscribe", json=_subscribe_body(endpoint=NEW_ENDPOINT, prefix=8))
+
+        with patch("app.infra.webpush.send_push") as mock_send:
+            response = await client.post(
+                "/api/push/notify",
+                json={"title": "Hi", "url": "/posts/x"},
+                headers=auth_headers,
+            )
+        assert response.status_code == 200, response.text
+        assert response.json()["total"] == 1
+        assert mock_send.call_count == 1
+        assert mock_send.call_args.kwargs["endpoint"] == NEW_ENDPOINT
+
     async def test_dispatches_to_every_subscription_with_vapid(self, client, auth_headers):
         await client.post("/api/push/subscribe", json=_subscribe_body())
         await client.post("/api/push/subscribe", json=_subscribe_body(endpoint=NEW_ENDPOINT, prefix=8))

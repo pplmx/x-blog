@@ -86,6 +86,15 @@ class TestFolderIdOverflowCaps:
         token = await _token(client)
         assert (await client.get(f"{BOOKMARKS}?folder_id={self.BIG_ID}", headers=_auth(token))).status_code == 422
 
+    async def test_assign_folder_huge_id_body_is_422(self, client):
+        token = await _token(client)
+        resp = await client.patch(
+            f"{BOOKMARKS}/1/folder",
+            json={"folder_id": int(self.BIG_ID)},
+            headers=_auth(token),
+        )
+        assert resp.status_code == 422, resp.text
+
 
 class TestCreateFolder:
     async def test_create_returns_201_and_lists(self, client):

@@ -319,6 +319,32 @@ async def list_reader_bookmarks(
     return [(post, fid, fname, d) for post, fid, fname, d in rows if is_publicly_visible(post)], total
 
 
+async def list_reader_bookmarks_for_export(
+    db: AsyncSession, reader_id: int
+) -> list[tuple[models.Post, int | None, str | None, bool, datetime | None]]:
+    """Complete bookmark list carrying each bookmark's own saved timestamp."""
+    now = utc_now_naive()
+    query = (
+        select(
+            models.Post,
+            models.ReaderBookmark.folder_id,
+            models.BookmarkFolder.name,
+            models.ReaderBookmark.done,
+            models.ReaderBookmark.created_at,
+        )
+        .join(models.ReaderBookmark, models.ReaderBookmark.post_id == models.Post.id)
+        .outerjoin(models.BookmarkFolder, models.ReaderBookmark.folder_id == models.BookmarkFolder.id)
+        .where(
+            models.ReaderBookmark.reader_id == reader_id,
+            public_post_clause(now),
+        )
+        .options(*POST_EAGER_CATEGORY_TAGS)
+        .order_by(models.ReaderBookmark.created_at.desc(), models.Post.id.desc())
+    )
+    rows = (await db.execute(query)).unique().all()
+    return [(post, fid, fname, d, saved_at) for post, fid, fname, d, saved_at in rows if is_publicly_visible(post)]
+
+
 async def get_bookmark_folder(db: AsyncSession, reader_id: int, folder_id: int) -> models.BookmarkFolder | None:
     """Return one of the reader's folders (ownership-scoped), or None."""
     return (

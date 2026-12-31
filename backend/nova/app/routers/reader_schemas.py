@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app import models, schemas
 from app.core.config import ContentLanguage
+from app.core.dates import parse_bound
 from app.schemas import (
     BcryptPassword,
     IdInt,
@@ -201,7 +202,7 @@ class FolderRename(BaseModel):
 
 class AssignFolder(BaseModel):
     # None clears the bookmark's folder.
-    folder_id: int | None = None
+    folder_id: IdInt | None = None
 
 
 class FolderVisibility(BaseModel):
@@ -254,6 +255,17 @@ class SavedSearchCreate(BaseModel):
         if isinstance(value, str):
             cleaned = value.strip()
             return cleaned or None
+        return value
+
+    @field_validator("date_from", "date_to")
+    @classmethod
+    def validate_date_bound(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        try:
+            parse_bound(value)
+        except Exception as exc:
+            raise ValueError("Invalid date filter") from exc
         return value
 
 

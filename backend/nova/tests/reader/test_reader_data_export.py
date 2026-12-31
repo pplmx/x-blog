@@ -77,11 +77,19 @@ class TestExport:
         assert "exported_at" in body
 
     async def test_includes_bookmarks_and_folder(self, client, db_session):
+        from datetime import datetime
+
         token = await _token(client)
         post = await _create_post(db_session, title="Saved", slug="saved-post")
+        old_post_created = datetime(2020, 1, 1, 0, 0, 0)
+        post.created_at = old_post_created
+        await db_session.commit()
         await client.put(f"{BOOKMARKS}/{post.id}", headers=_auth(token))
         fid = (await client.post(FOLDERS, json={"name": "Tech"}, headers=_auth(token))).json()["id"]
         await client.patch(f"{BOOKMARKS}/{post.id}/folder", json={"folder_id": fid}, headers=_auth(token))
+        bookmark = (
+            await db_session.execute(select(models.ReaderBookmark).where(models.ReaderBookmark.post_id == post.id))
+        ).scalar_one()
 
         body = await _do_export(client, token)
         assert len(body["bookmarks"]) == 1
@@ -89,6 +97,8 @@ class TestExport:
         assert b["post_id"] == post.id
         assert b["slug"] == "saved-post"
         assert b["folder_name"] == "Tech"
+        assert b["created_at"] == bookmark.created_at.isoformat()
+        assert b["created_at"] != old_post_created.isoformat()
 
     async def test_export_is_not_truncated_at_list_page_size(self, client, db_session):
         # The bookmarks LIST endpoint pages at a default 100 (max 100); the

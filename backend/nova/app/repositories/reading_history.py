@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Any, cast
 
-from sqlalchemy import case, delete, func, or_, select
+from sqlalchemy import and_, case, delete, func, or_, select
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,7 +26,7 @@ from ._base import (
     public_post_clause,
     utc_now_naive,
 )
-from .bookmarks import list_reader_bookmarks, list_reader_post_likes_for_export
+from .bookmarks import list_reader_bookmarks_for_export, list_reader_post_likes_for_export
 from .saved_searches import export_reader_saved_searches
 from .series import get_series_visible_posts
 
@@ -302,8 +302,17 @@ async def list_reader_in_progress(
     """
     filters = [
         models.ReadingHistory.reader_id == reader_id,
-        models.ReadingHistory.scroll_position.is_not(None),
-        models.ReadingHistory.scroll_position > 0,
+        or_(
+            and_(
+                models.ReadingHistory.scroll_position.is_not(None),
+                models.ReadingHistory.scroll_position > 0,
+            ),
+            and_(
+                models.ReadingHistory.scroll_position.is_(None),
+                models.ReadingHistory.scroll_fraction.is_not(None),
+                models.ReadingHistory.scroll_fraction > 0,
+            ),
+        ),
         public_post_clause(),
     ]
     total = int(
@@ -925,10 +934,8 @@ async def export_reader_data(db: AsyncSession, reader_id: int) -> dict:
     }
 
     bookmarks = []
-    # limit=None — a backup must be complete, never silently capped at the
-    # list endpoint's default 100 bookmarks.
-    rows, _total = await list_reader_bookmarks(db, reader_id, limit=None)
-    for post, _, folder_name, done in rows:
+    rows = await list_reader_bookmarks_for_export(db, reader_id)
+    for post, _, folder_name, done, saved_at in rows:
         bookmarks.append(
             {
                 "post_id": post.id,
@@ -938,7 +945,7 @@ async def export_reader_data(db: AsyncSession, reader_id: int) -> dict:
                 # Queue state: whether this save is marked
                 # Done or still To-read.
                 "done": bool(done),
-                "created_at": post.created_at.isoformat() if post.created_at else None,
+                "created_at": saved_at.isoformat() if saved_at else None,
             }
         )
 

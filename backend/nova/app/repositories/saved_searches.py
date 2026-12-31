@@ -16,7 +16,7 @@ MAX_SAVED_SEARCHES_PER_READER = 50
 
 
 def _parse_bound(value: str) -> datetime | None:
-    """Parse a stored ISO date bound to naive UTC; malformed values match all."""
+    """Parse a stored ISO date bound to naive UTC; None when malformed."""
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
@@ -59,14 +59,14 @@ def saved_search_matches_post(search: models.ReaderSavedSearch, post: models.Pos
         published_at = effective_publish_ts(post)
         if search.date_from:
             lower = _parse_bound(search.date_from)
-            if lower is not None and published_at < lower:
+            if lower is None or published_at < lower:
                 return False
         if search.date_to:
             upper_raw = search.date_to
             if len(upper_raw) == 10:
                 upper_raw = f"{upper_raw}T23:59:59.999999"
             upper = _parse_bound(upper_raw)
-            if upper is not None and published_at > upper:
+            if upper is None or published_at > upper:
                 return False
     return True
 

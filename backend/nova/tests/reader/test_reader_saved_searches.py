@@ -76,6 +76,26 @@ async def _create_post(db_session, **overrides):
     return await create_post(db_session, PostCreate(**payload), author_id=author_id)
 
 
+async def test_rejects_malformed_date_bounds(client):
+    token, _reader_id = await _register(client)
+    for field in ("date_from", "date_to"):
+        resp = await _create_saved(client, token, name=f"bad-{field}", **{field: "not-a-date"})
+        assert resp.status_code == 422, resp.text
+
+
+def test_malformed_persisted_date_bound_never_matches():
+    from datetime import datetime
+
+    search = models.ReaderSavedSearch(
+        reader_id=1,
+        name="damaged",
+        q="",
+        date_from="not-a-date",
+    )
+    post = models.Post(title="Post", slug="post", content="body", published=True, created_at=datetime(2026, 1, 1))
+    assert saved_search_matches_post(search, post) is False
+
+
 class TestSavedSearchCrud:
     async def test_requires_reader_auth(self, client, admin_token):
         assert (await client.get(SAVED)).status_code == 401
