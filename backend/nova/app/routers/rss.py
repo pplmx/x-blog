@@ -124,6 +124,8 @@ def _feed_self_url(
     category_id: int | None,
     tag_id: int | None,
     language: str | None = None,
+    *,
+    full: bool = True,
 ) -> str:
     """The rel=self URL of a (possibly scoped) feed, mirroring its query params."""
     path = {"rss": "/rss/feed.xml", "atom": "/rss/atom.xml", "json": "/rss/feed.json"}[kind]
@@ -134,13 +136,20 @@ def _feed_self_url(
         params.append(f"tag_id={tag_id}")
     if language is not None:
         params.append(f"lang={language}")
+    if not full:
+        params.append("full=false")
     suffix = f"?{'&'.join(params)}" if params else ""
     return f"{site_url}{path}{suffix}"
 
 
-def _language_query(url: str, language: str | None) -> str:
-    """Append the language filter to a path-form scoped feed URL."""
-    return f"{url}?lang={language}" if language is not None else url
+def _language_query(url: str, language: str | None, *, full: bool = True) -> str:
+    """Append language/full filters to a path-form scoped feed URL."""
+    query = []
+    if language is not None:
+        query.append(f"lang={language}")
+    if not full:
+        query.append("full=false")
+    return f"{url}?{'&'.join(query)}" if query else url
 
 
 def _scoped_feed_media_type(kind: str) -> str:
@@ -613,7 +622,7 @@ async def get_rss_feed(
             await rss_service.populate_feed_excerpt_content(db, posts)
         site_url, site_title, site_description = _feed_site_meta()
         title, description = _scoped_feed_meta(site_title, site_description, category, tag)
-        self_url = _feed_self_url(site_url, "rss", category_id, tag_id, lang)
+        self_url = _feed_self_url(site_url, "rss", category_id, tag_id, lang, full=full)
         return generate_rss_feed(
             posts,
             site_url,
@@ -626,7 +635,7 @@ async def get_rss_feed(
 
     response = await _serve_cached_feed(key, "application/rss+xml", request, build)
     link = websub_service.feed_link_header()
-    if link:
+    if link and category_id is None and tag_id is None and lang is None and full:
         response.headers["Link"] = link
     return response
 
@@ -661,7 +670,7 @@ async def get_json_feed(
             await rss_service.populate_feed_excerpt_content(db, posts)
         site_url, site_title, site_description = _feed_site_meta()
         title, description = _scoped_feed_meta(site_title, site_description, category, tag)
-        self_url = _feed_self_url(site_url, "json", category_id, tag_id, lang)
+        self_url = _feed_self_url(site_url, "json", category_id, tag_id, lang, full=full)
         return generate_json_feed(
             posts,
             site_url,
@@ -706,7 +715,7 @@ async def get_atom_feed(
         )
         site_url, site_title, site_description = _feed_site_meta()
         title, description = _scoped_feed_meta(site_title, site_description, category, tag)
-        self_url = _feed_self_url(site_url, "atom", category_id, tag_id, lang)
+        self_url = _feed_self_url(site_url, "atom", category_id, tag_id, lang, full=True)
         items = []
         for post in posts:
             updated = (post.updated_at or rss_service.utc_now_naive()).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -778,7 +787,7 @@ async def _serve_category_post_feed(
         title = f"{category.name} — {site_title}"
         description = f"{site_description} · category: {category.name}"
         extension = "xml" if kind == "rss" else "json"
-        self_url = _language_query(f"{site_url}/rss/category/{quote(name)}.{extension}", lang)
+        self_url = _language_query(f"{site_url}/rss/category/{quote(name)}.{extension}", lang, full=full)
         return _render_post_feed(
             kind,
             posts,
@@ -841,7 +850,7 @@ async def _serve_series_post_feed(
         title = f"{series.title} — {site_title}"
         description = f"{site_description} · series: {series.title}"
         extension = "xml" if kind == "rss" else "json"
-        self_url = _language_query(f"{site_url}/rss/series/{quote(slug)}.{extension}", lang)
+        self_url = _language_query(f"{site_url}/rss/series/{quote(slug)}.{extension}", lang, full=full)
         return _render_post_feed(
             kind,
             posts,
@@ -921,7 +930,7 @@ async def _serve_author_post_feed(
         title = f"{author.display_name} — {site_title}"
         description = f"{site_description} · author: {author.display_name}"
         extension = "xml" if kind == "rss" else "json"
-        self_url = _language_query(f"{site_url}/rss/authors/{author_id}.{extension}", lang)
+        self_url = _language_query(f"{site_url}/rss/authors/{author_id}.{extension}", lang, full=full)
         return _render_post_feed(
             kind,
             posts,
@@ -1152,12 +1161,12 @@ async def get_sitemap(request: Request, db: Annotated[AsyncSession, Depends(get_
     writers, author_lastmod = await rss_service.get_sitemap_author_data(db)
     if writers:
         for writer in writers:
-            # The admin User has no updated_at column; a writer with no published
-            # post yet falls back to "now" (their archive is still a real page).
-            updated = author_lastmod.get(writer.id) or rss_service.utc_now_naive()
+            # Omit lastmod when the writer has no published-post update instead
+            # of fabricating "now" on every cache rebuild.
+            updated = author_lastmod.get(writer.id)
+            lastmod = f"\n    <lastmod>{updated.strftime('%Y-%m-%d')}</lastmod>" if updated else ""
             urls.append(f"""<url>
-    <loc>{escape(site_url)}/authors/{writer.id}</loc>
-    <lastmod>{updated.strftime("%Y-%m-%d")}</lastmod>
+    <loc>{escape(site_url)}/authors/{writer.id}</loc>{lastmod}
     <changefreq>weekly</changefreq>
     <priority>0.5</priority>
 </url>""")

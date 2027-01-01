@@ -25,7 +25,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import update
+from sqlalchemy import or_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
@@ -223,6 +223,11 @@ async def announce_published_posts(
             .where(
                 models.Post.id == post.id,
                 models.Post.new_post_notified_at.is_(None),
+                models.Post.published.is_(True),
+                or_(
+                    models.Post.publish_at.is_(None),
+                    models.Post.publish_at <= now,
+                ),
             )
             # Preserve updated_at: the claim is bookkeeping, not an edit to the
             # post's visible content (restore also depends on exact timestamps).
@@ -237,6 +242,6 @@ async def announce_published_posts(
         if await enqueue_publish_fanout(post.id):
             continue
         eager = await _reload_post_eager(db, post.id)
-        if eager is None:
+        if eager is None or not is_publicly_visible(eager):
             continue
         await fanout_published_post(db, eager, active_logger, unbounded_push=False)

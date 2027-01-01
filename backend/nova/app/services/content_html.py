@@ -92,6 +92,9 @@ class ContentSanitizer(HTMLParser):
     """
 
     _VOID_TAGS = frozenset({"br", "hr", "img"})
+    _HTML_VOID_TAGS = frozenset(
+        {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+    )
 
     def __init__(self, site_url: str | None = None, *, xhtml: bool = False) -> None:
         super().__init__(convert_charrefs=False)
@@ -106,7 +109,7 @@ class ContentSanitizer(HTMLParser):
             return allowed
         absolute = []
         for key, value in allowed:
-            if key == "src" and value.startswith("/") and not value.startswith("//"):
+            if key in _URL_ATTRS and value.startswith("/") and not value.startswith("//"):
                 value = f"{self._site_url}{value}"
             absolute.append((key, value))
         return absolute
@@ -130,7 +133,9 @@ class ContentSanitizer(HTMLParser):
                 return
             self._stack.append(tag)
             self.out.append(f"<{tag}{attr_str}>")
-        else:
+        elif tag not in self._HTML_VOID_TAGS:
+            # Void elements never get an end tag; pushing an empty placeholder
+            # would make the next real close tag pop it and disappear.
             self._stack.append("")  # placeholder so a matching close tag is dropped
 
     def handle_endtag(self, tag: str) -> None:

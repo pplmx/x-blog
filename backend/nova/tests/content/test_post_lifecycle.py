@@ -836,6 +836,40 @@ async def test_publish_fanout_runs_once_per_visibility_transition(client, auth_h
         assert urls.count(f"/posts/{slug}") == count, (slug, urls)
 
 
+async def test_announce_published_posts_does_not_claim_post_drafted_concurrently(client, db_session, auth_headers):
+    from sqlalchemy import update
+    from sqlalchemy.orm.attributes import set_committed_value
+
+    from app.services import post_lifecycle
+
+    created = await client.post(
+        "/api/admin/posts",
+        json={"title": "Concurrent draft", "slug": "concurrent-draft", "content": "x", "published": True},
+        headers={**auth_headers, "Content-Type": "application/json"},
+    )
+    assert created.status_code == 201, created.text
+    post = await db_session.get(models.Post, created.json()["id"])
+    assert post is not None
+    # Simulate another admin drafting the post after this in-memory object was
+    # loaded: the DB row is hidden while the stale ORM object still says visible.
+    set_committed_value(post, "new_post_notified_at", None)
+    await db_session.execute(
+        update(models.Post)
+        .where(models.Post.id == post.id)
+        .values(published=False, new_post_notified_at=None)
+        .execution_options(synchronize_session=False)
+    )
+    await db_session.commit()
+    assert post.published is True
+
+    await post_lifecycle.announce_published_posts(db_session, [post])
+
+    stamp = (
+        await db_session.execute(select(models.Post.new_post_notified_at).where(models.Post.id == post.id))
+    ).scalar_one()
+    assert stamp is None
+
+
 async def test_announce_published_posts_skips_post_already_claimed(client, db_session, auth_headers):
     from app.repositories._base import utc_now_naive
     from app.services import post_lifecycle

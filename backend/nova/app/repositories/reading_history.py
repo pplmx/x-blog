@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Any, cast
 
-from sqlalchemy import and_, case, delete, func, or_, select
+from sqlalchemy import and_, case, delete, func, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -69,7 +69,6 @@ async def record_reading_history(
     not wipe the reader's place. ``0`` is meaningful (scrolled back to the very
     top) and clears the saved offset.
     """
-    existing = await get_reading_history(db, reader_id, post_id)
     # Denormalized reading-time estimate: recomputed on every upsert
     # so it tracks the content the reader just saw, letting /me/history/stats
     # SUM it in SQL instead of fetching full post content per row.
@@ -79,34 +78,60 @@ async def record_reading_history(
         if post is not None and post.reading_minutes is not None
         else schemas.reading_minutes(post.content if post is not None else None)
     )
-    if existing:
-        # Naive UTC: viewed_at is a naive-UTC DateTime column.
-        existing.viewed_at = utc_now_naive()
-        existing.reading_minutes = minutes
-        if scroll_position is not None:
-            existing.scroll_position = scroll_position
-        if scroll_fraction is not None:
-            existing.scroll_fraction = scroll_fraction
-        db.add(existing)
-        await db.commit()
-        await db.refresh(existing)
-        return existing, False
-    row = models.ReadingHistory(
-        reader_id=reader_id,
-        post_id=post_id,
-        viewed_at=utc_now_naive(),
-        reading_minutes=minutes,
-        scroll_position=scroll_position,
-        scroll_fraction=scroll_fraction,
+    now = utc_now_naive()
+    values: dict[str, Any] = {"viewed_at": now, "reading_minutes": minutes}
+    if scroll_position is not None:
+        values["scroll_position"] = scroll_position
+    if scroll_fraction is not None:
+        values["scroll_fraction"] = scroll_fraction
+    # Atomic update avoids read-modify-write regressions when multiple tabs
+    # record resume position at once. It also resolves the unique-key insert
+    # race below without dropping the losing request's fields.
+    updated = cast(
+        CursorResult[Any],
+        await db.execute(
+            update(models.ReadingHistory)
+            .where(
+                models.ReadingHistory.reader_id == reader_id,
+                models.ReadingHistory.post_id == post_id,
+            )
+            .values(**values)
+            .execution_options(synchronize_session=False)
+        ),
     )
+    if updated.rowcount:
+        await db.commit()
+        existing = await get_reading_history(db, reader_id, post_id)
+        if existing is not None:
+            await db.refresh(existing)
+            return existing, False
+        raise RuntimeError("history update succeeded but row disappeared")
+    row = models.ReadingHistory(reader_id=reader_id, post_id=post_id, **values)
     db.add(row)
     if await _commit_reader_upsert(db):
         await db.refresh(row)
         return row, True
+    # A concurrent request won the insert race; merge our fields onto its row.
+    merged = cast(
+        CursorResult[Any],
+        await db.execute(
+            update(models.ReadingHistory)
+            .where(
+                models.ReadingHistory.reader_id == reader_id,
+                models.ReadingHistory.post_id == post_id,
+            )
+            .values(**values)
+            .execution_options(synchronize_session=False)
+        ),
+    )
+    if not merged.rowcount:
+        raise RuntimeError("history insert lost the unique-key race but no row was found")
+    await db.commit()
     existing = await get_reading_history(db, reader_id, post_id)
-    if existing:
-        return existing, False
-    raise RuntimeError("history insert lost the unique-key race but no row was found")
+    if existing is None:
+        raise RuntimeError("history insert lost the unique-key race but no row was found")
+    await db.refresh(existing)
+    return existing, False
 
 
 async def import_reader_history(
@@ -967,7 +992,16 @@ async def export_reader_data(db: AsyncSession, reader_id: int) -> dict:
     if comment_post_ids:
         post_by_id = {
             p.id: p
-            for p in (await db.execute(select(models.Post).where(models.Post.id.in_(comment_post_ids)))).scalars().all()
+            for p in (
+                await db.execute(
+                    select(models.Post).where(
+                        models.Post.id.in_(comment_post_ids),
+                        public_post_clause(utc_now_naive()),
+                    )
+                )
+            )
+            .scalars()
+            .all()
         }
     for c in comment_rows:
         post = post_by_id.get(c.post_id)

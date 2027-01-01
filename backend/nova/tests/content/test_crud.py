@@ -1691,11 +1691,14 @@ class TestReaderUpsertIdempotency:
         mock_db = AsyncMock()
         mock_db.commit.side_effect = [
             IntegrityError("INSERT INTO reading_history", {}, Exception("UNIQUE constraint")),
-            DEFAULT,
+            None,
         ]
         existing = MagicMock()
-        mock_db.execute.return_value = MagicMock()
-        mock_db.execute.return_value.scalars.return_value.first.side_effect = [None, existing]
+        no_row = MagicMock(rowcount=0)
+        merged = MagicMock(rowcount=1)
+        found = MagicMock()
+        found.scalars.return_value.first.return_value = existing
+        mock_db.execute.side_effect = [no_row, merged, found]
         # The denormalized reading_minutes estimate reads the post's
         # content via db.get; a short post keeps minutes == 1.
         mock_db.get.return_value = models.Post(content="# Hello")
@@ -1704,7 +1707,7 @@ class TestReaderUpsertIdempotency:
 
         assert created is False
         assert row is existing
-        assert mock_db.commit.call_count == 1
+        assert mock_db.commit.call_count == 2
         mock_db.rollback.assert_called_once()
 
     async def test_record_reading_history_writes_naive_utc(self):
@@ -1718,22 +1721,27 @@ class TestReaderUpsertIdempotency:
 
         # Create path: hours stamped in the Python constructor must be naive.
         create_db = AsyncMock()
-        create_db.execute.return_value = MagicMock()
-        create_db.execute.return_value.scalars.return_value.first.return_value = None
+        create_result = MagicMock(rowcount=0)
+        create_db.execute.return_value = create_result
         create_db.get.return_value = models.Post(content="# Hello")
         row, created = await record_reading_history(create_db, 1, 2)
         assert created is True
         assert row.viewed_at.tzinfo is None
 
-        # Update path: the in-place viewed_at bump must also be naive.
+        # Update path: the atomic UPDATE bump must carry a naive viewed_at.
         existing = MagicMock()
+        update_result = MagicMock(rowcount=1)
+        select_result = MagicMock()
+        select_result.scalars.return_value.first.return_value = existing
         update_db = AsyncMock()
-        update_db.execute.return_value = MagicMock()
-        update_db.execute.return_value.scalars.return_value.first.return_value = existing
+        update_db.execute.side_effect = [update_result, select_result]
         update_db.get.return_value = models.Post(content="# Hello")
         _, created = await record_reading_history(update_db, 1, 2)
         assert created is False
-        assert existing.viewed_at.tzinfo is None
+        stmt = update_db.execute.call_args_list[0].args[0]
+        viewed_values = [v for v in stmt.compile().params.values() if isinstance(v, datetime)]
+        assert viewed_values
+        assert all(v.tzinfo is None for v in viewed_values)
 
     async def test_import_reader_history_recovers_from_duplicate_key_race(self):
         """Concurrent imports of the same previously-unseen post slug must not

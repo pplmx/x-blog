@@ -814,7 +814,9 @@ async def test_sitemap_author_lastmod_excludes_scheduled_posts(client, db_sessio
     content = (await client.get("/sitemap.xml")).text
     author_url = "http://localhost:3000/authors/900101"
     assert author_url in content
-    # The fallback "now" date is acceptable; the future post's update is not.
+    # A writer with no published post has no lastmod instead of today's date.
+    author_block = content.split(author_url, 1)[1].split("</url>", 1)[0]
+    assert "<lastmod>" not in author_block
     assert "2099-01-02" not in content
 
 

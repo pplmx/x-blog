@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import models
@@ -147,9 +147,30 @@ async def publish_websub(
         except Exception:  # best effort; retry next tick
             log.exception("websub publish failed")
             return {"published": 0, "skipped": True, "reason": "hub_error"}
-        for post in pending:
-            post.websub_notified_at = now
+        # Stamp conditionally: a concurrent draft/reschedule must not be
+        # overwritten by a stale ORM assignment after the external POST.
+        stamped = (
+            (
+                await db.execute(
+                    update(models.Post)
+                    .where(
+                        models.Post.id.in_([post.id for post in pending]),
+                        models.Post.websub_notified_at.is_(None),
+                        models.Post.published.is_(True),
+                        or_(
+                            models.Post.publish_at.is_(None),
+                            models.Post.publish_at <= now,
+                        ),
+                    )
+                    .values(websub_notified_at=now, updated_at=models.Post.updated_at)
+                    .returning(models.Post.id)
+                    .execution_options(synchronize_session=False)
+                )
+            )
+            .scalars()
+            .all()
+        )
         await db.commit()
-        return {"published": len(pending), "skipped": False, "topic": topic}
+        return {"published": len(stamped), "skipped": not stamped, "topic": topic}
     finally:
         await release_advisory_lock(lease, _lock_key())

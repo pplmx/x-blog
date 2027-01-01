@@ -118,7 +118,7 @@ class TestCategoryFeed:
         payload = json.loads(resp.text)
         assert payload["version"] == "https://jsonfeed.org/version/1.1"
         assert payload["title"].startswith("JSON AI — ")
-        assert payload["feed_url"] == "http://localhost:3000/rss/category/JSON%20AI.json?lang=en"
+        assert payload["feed_url"] == "http://localhost:3000/rss/category/JSON%20AI.json?lang=en&full=false"
         assert payload["language"] == "en"
         assert [item["title"] for item in payload["items"]] == [en.title]
         assert "content_text" in payload["items"][0]

@@ -116,16 +116,35 @@ async def subscribe(
     elif row.unsubscribed_at is not None:
         # A deliberately cancelled address re-subscribes the RIGHT way: a fresh
         # token + a fresh double-opt-in email, so replaying the old confirmation
-        # link can never silently flip it back to subscribed.
-        row.is_confirmed = False
-        row.confirmed_at = None
-        row.unsubscribed_at = None
-        row.digest_weekly = digest_weekly
-        row.digest_language = digest_language
-        row.token = token_urlsafe(32)
-        await db.commit()
-        await db.refresh(row)
-        await _send_confirmation_email(normalized, row.token)
+        # link can never silently flip it back to subscribed. CAS on the
+        # observed unsubscribed_at so concurrent resubmits rotate the token
+        # once and only the winner sends the confirmation mail.
+        new_token = token_urlsafe(32)
+        result = cast(
+            CursorResult[Any],
+            await db.execute(
+                update(models.NewsletterSubscriber)
+                .where(
+                    models.NewsletterSubscriber.id == row.id,
+                    models.NewsletterSubscriber.unsubscribed_at == row.unsubscribed_at,
+                )
+                .values(
+                    is_confirmed=False,
+                    confirmed_at=None,
+                    unsubscribed_at=None,
+                    digest_weekly=digest_weekly,
+                    digest_language=digest_language,
+                    token=new_token,
+                )
+                .execution_options(synchronize_session=False)
+            ),
+        )
+        if result.rowcount:
+            await db.commit()
+            await _send_confirmation_email(normalized, new_token)
+            return
+        await db.rollback()
+        return
 
 
 async def confirm_subscription(db: AsyncSession, token: str) -> models.NewsletterSubscriber:

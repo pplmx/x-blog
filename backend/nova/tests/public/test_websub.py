@@ -140,6 +140,53 @@ async def test_unpublish_then_republish_reannounces_post(db_session, monkeypatch
     assert len(sent) == 2
 
 
+async def test_publish_does_not_stamp_post_hidden_while_hub_request_runs(db_session, monkeypatch):
+    from sqlalchemy import select, update
+
+    monkeypatch.setenv("WEBSUB_HUB_URL", "https://hub.example/")
+    visible = await _post(db_session, slug="websub-visible-during-send")
+    hidden = await _post(db_session, slug="websub-hidden-during-send")
+
+    async def fake_to_thread(_fn, *_args, **_kwargs):
+        await db_session.execute(
+            update(models.Post)
+            .where(models.Post.id == hidden.id)
+            .values(published=False)
+            .execution_options(synchronize_session=False)
+        )
+        await db_session.commit()
+        return None
+
+    monkeypatch.setattr(websub.asyncio, "to_thread", fake_to_thread)
+    now = datetime(2026, 3, 1, 12)
+    result = await websub.publish_websub(db_session, now_naive=now, sender=lambda *_a: None)
+    assert result["published"] == 1
+    stamps = dict(
+        (
+            await db_session.execute(
+                select(models.Post.slug, models.Post.websub_notified_at).where(
+                    models.Post.id.in_([visible.id, hidden.id])
+                )
+            )
+        ).all()
+    )
+    assert stamps["websub-visible-during-send"] == now
+    assert stamps["websub-hidden-during-send"] is None
+
+
+async def test_scoped_and_excerpt_feeds_do_not_advertise_global_websub_topic(client, monkeypatch):
+    monkeypatch.setenv("WEBSUB_HUB_URL", "https://hub.example/")
+    full = await client.get("/rss/feed.xml")
+    assert full.status_code == 200
+    assert 'rel="hub"' in full.headers.get("link", "")
+    excerpt = await client.get("/rss/feed.xml?full=false")
+    assert excerpt.status_code == 200
+    assert 'rel="hub"' not in excerpt.headers.get("link", "")
+    lang = await client.get("/rss/feed.xml?lang=en")
+    assert lang.status_code == 200
+    assert 'rel="hub"' not in lang.headers.get("link", "")
+
+
 async def test_hub_failure_keeps_posts_pending_for_retry(db_session, monkeypatch):
     monkeypatch.setenv("WEBSUB_HUB_URL", "https://hub.example/")
     monkeypatch.delenv("WEBSUB_TOPIC_URL", raising=False)

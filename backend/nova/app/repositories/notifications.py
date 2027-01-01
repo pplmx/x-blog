@@ -91,25 +91,9 @@ async def record_reader_notification(
     try:
         db.add(row)
         await db.flush()
-        # Prune to the retention cap (keep newest by id).
-        recent_ids = [
-            rid
-            for (rid,) in (
-                await db.execute(
-                    select(models.ReaderNotification.id)
-                    .where(models.ReaderNotification.reader_id == reader_id)
-                    .order_by(models.ReaderNotification.id.desc())
-                    .limit(MAX_NOTIFICATIONS_PER_READER)
-                )
-            ).all()
-        ]
-        if recent_ids:
-            await db.execute(
-                delete(models.ReaderNotification).where(
-                    models.ReaderNotification.reader_id == reader_id,
-                    models.ReaderNotification.id.notin_(recent_ids),
-                )
-            )
+        # Prune with the set-based window DELETE so concurrent inserts cannot
+        # be dropped by a stale pre-selected id allowlist.
+        await _prune_notifications_for_readers(db, {reader_id})
         await db.commit()
     except Exception:  # noqa: BLE001 — best effort, never fail the caller
         await db.rollback()
