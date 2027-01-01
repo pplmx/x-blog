@@ -259,7 +259,7 @@ importers:
         version: 4.14.1(playwright-core@1.66.1)
       '@iconify-json/lucide':
         specifier: ^1.2.170
-        version: 1.2.170
+        version: 1.2.171
       '@playwright/test':
         specifier: ^1.66.1
         version: 1.66.1
@@ -650,8 +650,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@iconify-json/lucide@1.2.170':
-    resolution: {integrity: sha512-IgddReMgIS5/i16aP+ZEgSMHIbP4Vdzl3QBLuCygEykxo5fgz4xW/t/0Rf/Ny76vOSkkSM3DG3Un+tSXw+EVgQ==}
+  '@iconify-json/lucide@1.2.171':
+    resolution: {integrity: sha512-hhin9Rc2LWdKHHnaTrmIgfOhiiwvD5k8TLVVEXxL/srH2vdt5Yu7BRULlJTxd8cpNnOnj0SLgw8JezTs3LZAZw==}
 
   '@iconify/types@2.0.0':
     resolution: {integrity: sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg==}
@@ -3746,6 +3746,7 @@ packages:
 
   openapi-typescript@7.13.0:
     resolution: {integrity: sha512-EFP392gcqXS7ntPvbhBzbF8TyBA+baIYEm791Hy5YkjDYKTnk/Tn5OQeKm5BIZvJihpp8Zzr4hzx0Irde1LNGQ==}
+    deprecated: openapi-typescript is in maintenance mode, and will not be getting any new updates or security fixes. please move to an alternative package.
     hasBin: true
     peerDependencies:
       typescript: ^5.x
@@ -5092,7 +5093,7 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@iconify-json/lucide@1.2.170':
+  '@iconify-json/lucide@1.2.171':
     dependencies:
       '@iconify/types': 2.0.0
 
