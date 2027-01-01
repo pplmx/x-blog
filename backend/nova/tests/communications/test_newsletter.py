@@ -485,6 +485,29 @@ async def test_newline_in_title_does_not_break_publish(client, db_session, smtp_
     assert "Line one Line two" in delivered[0]["Subject"]
 
 
+async def test_new_post_fanout_commits_transaction_before_smtp_io(client, db_session, smtp_sink, monkeypatch):
+    from app.infra import emailer
+    from app.middleware.logging import get_logger
+
+    await client.post("/api/newsletter/subscribe", json={"email": "commit@example.com"})
+    token = _confirm_token(smtp_sink, "commit@example.com")
+    await client.post("/api/newsletter/confirm", json={"token": token})
+    post = models.Post(title="Commit first", slug="commit-first", content="hi", published=True)
+    db_session.add(post)
+    await db_session.commit()
+
+    transactions_at_send: list[bool] = []
+
+    async def fake_to_thread(fn, *args, **kwargs):
+        transactions_at_send.append(db_session.in_transaction())
+        return fn(*args, **kwargs)
+
+    monkeypatch.setattr(emailer.asyncio, "to_thread", fake_to_thread)
+    sent = await emailer.dispatch_newsletter_new_post(db_session, post, logger=get_logger("test"))
+    assert sent >= 1
+    assert transactions_at_send == [False]
+
+
 async def test_multiple_subscribers_one_smtp_session(client, db_session, smtp_sink):
     """Two confirmed subscribers -> two new-post emails over a single SMTP
     session, each with its own per-subscriber unsubscribe token."""

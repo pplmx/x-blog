@@ -153,7 +153,7 @@ def build_reading_recap_message(
 
     if en:
         subject = f"Your {label} reading recap"
-        greeting = f"{name}, " if name else "Hello,"
+        greeting = f"{name}, " if name else "Hello, "
         text_lines = [
             f"{greeting}here is your reading recap for {label}.",
             "",
@@ -177,7 +177,7 @@ def build_reading_recap_message(
                 f"Manage or turn off monthly recaps: {manage}",
             ]
         )
-        html_greeting = f"{html.escape(name)}, " if name else "Hello,"
+        html_greeting = f"{html.escape(name)}, " if name else "Hello, "
         html_topics = []
         if categories:
             html_topics.append(f"<li><strong>Top categories:</strong> {html.escape(categories)}</li>")

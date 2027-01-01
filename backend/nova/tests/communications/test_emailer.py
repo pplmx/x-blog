@@ -60,6 +60,23 @@ class TestMessageBuilder:
         assert "<img" not in html
 
 
+class TestSendMessagesFlags:
+    def test_disconnect_during_quit_preserves_accepted_flags(self, smtp_sink, monkeypatch):
+        import smtplib
+
+        from app.infra.emailer import SMTPDeliveryInterrupted, send_messages_flags
+
+        class QuitDropSMTP(FakeSMTP):
+            def __exit__(self, *args: object) -> None:
+                raise smtplib.SMTPServerDisconnected("gone on quit")
+
+        monkeypatch.setattr("app.infra.emailer.smtplib.SMTP", QuitDropSMTP)
+        msg = _msg(EmailItem(1, "new_post", "Title", "Body", "/posts/x"))
+        with pytest.raises(SMTPDeliveryInterrupted) as excinfo:
+            send_messages_flags([msg])
+        assert excinfo.value.flags == [True]
+
+
 class TestGate:
     async def test_missing_row_is_email_off(self):
         assert email_channel_enabled(None, "new_post") is False

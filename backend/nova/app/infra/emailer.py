@@ -218,31 +218,39 @@ def send_messages_flags(messages: Iterable[EmailMessage]) -> list[bool]:
     password = _env("SMTP_PASSWORD")
     starttls = _env("SMTP_STARTTLS").lower() != "false"
 
-    with smtplib.SMTP(host, port, timeout=15) as server:
-        if starttls:
-            server.starttls(context=ssl.create_default_context())
-        if user:
-            server.login(user, password)
-        flags: list[bool] = []
-        for msg in messages:
-            try:
-                server.send_message(msg)
-                flags.append(True)
-            except smtplib.SMTPRecipientsRefused, smtplib.SMTPDataError:
-                # A per-message refusal (full/dead mailbox, bad address, or a
-                # message-specific DATA rejection such as 552) drops only this
-                # message; the connection stays usable for the rest of the
-                # batch (RFC 5321: RCPT TO / DATA failures are not fatal).
-                logger.warning("SMTP refused a message in send_messages_flags")
-                flags.append(False)
-            except OSError as exc:
-                # A connection-level failure (server dropped the session) can't
-                # be retried on this connection; stop rather than continue into
-                # a broken session. Carry the already-accepted flags so the
-                # digest/recap can stamp partial deliveries instead of
-                # re-mailing those recipients on the next run.
-                raise SMTPDeliveryInterrupted(exc, flags) from exc
-        return flags
+    flags: list[bool] = []
+    try:
+        with smtplib.SMTP(host, port, timeout=15) as server:
+            if starttls:
+                server.starttls(context=ssl.create_default_context())
+            if user:
+                server.login(user, password)
+            for msg in messages:
+                try:
+                    server.send_message(msg)
+                    flags.append(True)
+                except smtplib.SMTPRecipientsRefused, smtplib.SMTPDataError:
+                    # A per-message refusal (full/dead mailbox, bad address, or a
+                    # message-specific DATA rejection such as 552) drops only this
+                    # message; the connection stays usable for the rest of the
+                    # batch (RFC 5321: RCPT TO / DATA failures are not fatal).
+                    logger.warning("SMTP refused a message in send_messages_flags")
+                    flags.append(False)
+                except OSError as exc:
+                    # A connection-level failure (server dropped the session) can't
+                    # be retried on this connection; stop rather than continue into
+                    # a broken session. Carry the already-accepted flags so the
+                    # digest/recap can stamp partial deliveries instead of
+                    # re-mailing those recipients on the next run.
+                    raise SMTPDeliveryInterrupted(exc, list(flags)) from exc
+    except SMTPDeliveryInterrupted:
+        raise
+    except (smtplib.SMTPException, OSError) as exc:
+        # A disconnect during QUIT/context exit after messages were accepted
+        # must preserve those flags; losing them would re-mail delivered
+        # recipients on the next digest/recap run.
+        raise SMTPDeliveryInterrupted(exc, list(flags)) from exc
+    return flags
 
 
 def _build_message(item: EmailItem, from_addr: str, to_addr: str, base_url: str) -> EmailMessage:
@@ -723,20 +731,26 @@ async def dispatch_newsletter_new_post(db: AsyncSession, post: models.Post, logg
                 )
             )
         ).all()
-        if not subs or not post.slug:
+        post_slug = post.slug
+        post_title = post.title
+        if not subs or not post_slug:
             return 0
+        # Release the read transaction before blocking SMTP I/O; subscriber
+        # fields are captured as detached scalars below.
+        subscriber_rows = [(sub.email, sub.token) for sub in subs]
+        await db.commit()
         from_addr = _env("SMTP_FROM") or "no-reply@localhost"
         base_url = _env("SITE_URL") or "http://localhost:3000"
         site_title = _env("SITE_TITLE") or "X-Blog"
-        post_url = f"{base_url.rstrip('/')}/posts/{post.slug}"
-        header_title = _header_safe_title(post.title)
+        post_url = f"{base_url.rstrip('/')}/posts/{post_slug}"
+        header_title = _header_safe_title(post_title)
         messages: list[EmailMessage] = []
-        for sub in subs:
-            unsubscribe = f"{base_url.rstrip('/')}/newsletter/unsubscribe?token={sub.token}"
+        for sub_email, sub_token in subscriber_rows:
+            unsubscribe = f"{base_url.rstrip('/')}/newsletter/unsubscribe?token={sub_token}"
             if _is_en_site():
                 subject = f"New post: {header_title}"
                 text = (
-                    f"A new post is live on {site_title}:\n\n{post.title}\n\n"
+                    f"A new post is live on {site_title}:\n\n{post_title}\n\n"
                     f"Read it: {post_url}\n\n"
                     f"If you no longer want these emails, click here to unsubscribe:\n{unsubscribe}"
                 )
@@ -744,7 +758,7 @@ async def dispatch_newsletter_new_post(db: AsyncSession, post: models.Post, logg
                     "<p>A new post is live on "
                     + html.escape(site_title)
                     + ":</p>"
-                    + f"<p><strong>{html.escape(post.title or '')}</strong></p>"
+                    + f"<p><strong>{html.escape(post_title or '')}</strong></p>"
                     + '<p><a href="'
                     + html.escape(post_url, quote=True)
                     + '">Read the post</a></p>'
@@ -755,13 +769,13 @@ async def dispatch_newsletter_new_post(db: AsyncSession, post: models.Post, logg
             else:
                 subject = f"新文章发布：{header_title}"
                 text = (
-                    f"{site_title} 发布了新文章：\n\n{post.title}\n\n"
+                    f"{site_title} 发布了新文章：\n\n{post_title}\n\n"
                     f"阅读：{post_url}\n\n"
                     f"如果不想再收到这类邮件，请点击下面的链接取消订阅：\n{unsubscribe}"
                 )
                 html_body = (
                     f"<p>{html.escape(site_title)} 发布了新文章：</p>"
-                    + f"<p><strong>{html.escape(post.title or '')}</strong></p>"
+                    + f"<p><strong>{html.escape(post_title or '')}</strong></p>"
                     + '<p><a href="'
                     + html.escape(post_url, quote=True)
                     + '">阅读文章</a></p>'
@@ -771,7 +785,7 @@ async def dispatch_newsletter_new_post(db: AsyncSession, post: models.Post, logg
                 )
             msg = EmailMessage()
             msg["From"] = from_addr
-            msg["To"] = sub.email
+            msg["To"] = sub_email
             msg["Subject"] = subject
             msg.set_content(text)
             msg.add_alternative(html_body, subtype="html")

@@ -129,6 +129,30 @@ def test_build_recap_message_localizes_and_escapes_topics():
     assert "&lt;Reader&gt;" in html
     assert "&lt;b&gt;Rust&lt;/b&gt;" in html
 
+    anonymous = build_reading_recap_message(
+        from_addr="blog@example.com",
+        to_email="reader@example.com",
+        display_name=None,
+        review={
+            "total_posts": 1,
+            "total_reading_minutes": 5,
+            "active_days": 1,
+            "longest_streak": 1,
+            "previous_total_posts": 0,
+            "previous_total_reading_minutes": 0,
+        },
+        base_url="https://blog.example",
+        year=2026,
+        month=1,
+        locale="en",
+    )
+    anon_plain = anonymous.get_body(preferencelist=("plain",))
+    assert anon_plain is not None
+    assert "Hello, here is your reading recap" in anon_plain.get_content()
+    anon_html = anonymous.get_body(preferencelist=("html",))
+    assert anon_html is not None
+    assert "Hello, here is your reading recap" in anon_html.get_content()
+
     zh = build_reading_recap_message(
         from_addr="blog@example.com",
         to_email="reader@example.com",
