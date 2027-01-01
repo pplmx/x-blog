@@ -59,25 +59,37 @@ const movingSeriesId = ref<number | null>(null);
 // cached as "no episodes": the truthy-[] guard below would then skip every
 // later refetch and permanently fake an empty series until full reload.
 const episodesLoadedOk = ref<Record<number, boolean>>({});
+let episodesRequestSeq = 0;
 
 async function toggleEpisodes(s: { id: number }) {
 	episodesError.value = false;
 	if (openEpisodesId.value === s.id) {
+		episodesRequestSeq += 1;
 		openEpisodesId.value = null;
+		episodesLoading.value = false;
 		return;
 	}
 	openEpisodesId.value = s.id;
-	if (episodesLoadedOk.value[s.id]) return;
+	const seq = ++episodesRequestSeq;
+	if (episodesLoadedOk.value[s.id]) {
+		episodesLoading.value = false;
+		return;
+	}
 	episodesLoading.value = true;
 	try {
-		episodesBySeries.value[s.id] = await getAdminSeriesEpisodes(s.id);
+		const episodes = await getAdminSeriesEpisodes(s.id);
+		if (seq !== episodesRequestSeq || openEpisodesId.value !== s.id) return;
+		episodesBySeries.value[s.id] = episodes;
 		episodesLoadedOk.value[s.id] = true;
 	} catch {
+		if (seq !== episodesRequestSeq || openEpisodesId.value !== s.id) return;
 		episodesBySeries.value[s.id] = [];
 		episodesLoadedOk.value[s.id] = false;
 		episodesError.value = true;
 	} finally {
-		episodesLoading.value = false;
+		if (seq === episodesRequestSeq && openEpisodesId.value === s.id) {
+			episodesLoading.value = false;
+		}
 	}
 }
 
@@ -110,7 +122,7 @@ async function moveEpisode(seriesId: number, index: number, dir: -1 | 1) {
 		// splice must never leave the UI claiming an order the API rejected
 		// (a reload would snap it back — deep-dive finding).
 		episodesBySeries.value[seriesId] = previous;
-		episodesError.value = true;
+		if (openEpisodesId.value === seriesId) episodesError.value = true;
 	} finally {
 		movingSeriesId.value = null;
 	}

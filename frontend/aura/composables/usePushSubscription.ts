@@ -221,6 +221,7 @@ async function syncBackend(
 	sub: PushSubscription,
 	path: "subscribe" | "unsubscribe",
 	prefs?: NewPostPrefs,
+	includePrefs = true,
 ): Promise<void> {
 	// Send the reader JWT when present so the backend binds this subscription
 	// to the reader account (targeted reply notifications).
@@ -229,16 +230,17 @@ async function syncBackend(
 	const token = readStoredValue("reader_token");
 	if (token) headers.Authorization = `Bearer ${token}`;
 	const bodyPrefs = path === "subscribe" ? (prefs ?? newPostPrefs.value) : newPostPrefs.value;
+	const payload: Record<string, unknown> = { ...serializePushSubscription(sub) };
+	if (includePrefs) {
+		payload.want_new_posts = bodyPrefs.want;
+		payload.new_post_category_id = bodyPrefs.categoryId;
+	}
 	const res = await fetch(`${apiBase()}/api/push/${path}`, {
 		method: "POST",
 		headers,
 		// On unsubscribe the backend only needs the endpoint; prefs ride along
 		// on subscribe (and resubscribe-with-prefs) to upsert the opt-in.
-		body: JSON.stringify({
-			...serializePushSubscription(sub),
-			want_new_posts: bodyPrefs.want,
-			new_post_category_id: bodyPrefs.categoryId,
-		}),
+		body: JSON.stringify(payload),
 	});
 	if (!res.ok) throw new Error(`push ${path} failed (${res.status})`);
 	if (path === "subscribe") {
@@ -280,7 +282,9 @@ async function syncReaderBinding(): Promise<void> {
 			if (!sub) return;
 			const key = `${sub.endpoint}|${readStoredValue("reader_token") ?? ""}`;
 			if (key === lastSyncedBindingKey) return;
-			await syncBackend(sub, "subscribe").catch(() => {});
+			// Module prefs reset on reload; omit them so binding re-stamp keeps
+			// the backend's recorded new-post preferences intact.
+			await syncBackend(sub, "subscribe", undefined, false).catch(() => {});
 		})
 		.finally(() => {
 			if (bindingSyncInFlight === run) bindingSyncInFlight = null;

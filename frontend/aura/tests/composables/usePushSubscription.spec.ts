@@ -326,6 +326,9 @@ describe("usePushSubscription", () => {
 				headers: expect.objectContaining({ Authorization: "Bearer reader.jwt.token" }),
 			}),
 		);
+		const body = JSON.parse(String(vi.mocked(globalThis.fetch).mock.calls.at(-1)?.[1]?.body));
+		expect(body).not.toHaveProperty("want_new_posts");
+		expect(body).not.toHaveProperty("new_post_category_id");
 		localStorage.removeItem("reader_token");
 	});
 

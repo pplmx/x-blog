@@ -13,11 +13,24 @@ import { ref, watch } from "vue";
 import { readStoredValue, writeStoredValue } from "~~/utils/safeStorage";
 
 const isDark = ref(false);
-let themeWatcherInstalled = false;
 
 function updateDarkClass(): void {
 	if (typeof document === "undefined") return;
 	document.documentElement.classList.toggle("dark", isDark.value);
+}
+
+// Module-level watcher: survives layout transitions (default -> admin). Vue
+// scopes watchers created in initTheme (called from onMounted) to that layout,
+// stopping them when the layout unmounts while the singleton stays alive.
+if (typeof window !== "undefined") {
+	watch(
+		isDark,
+		(v) => {
+			updateDarkClass();
+			writeStoredValue("theme", v ? "dark" : "light");
+		},
+		{ flush: "sync" },
+	);
 }
 
 /**
@@ -35,17 +48,6 @@ function initTheme(): void {
 		isDark.value = false;
 	}
 	updateDarkClass();
-	if (!themeWatcherInstalled) {
-		themeWatcherInstalled = true;
-		watch(
-			isDark,
-			(v) => {
-				updateDarkClass();
-				writeStoredValue("theme", v ? "dark" : "light");
-			},
-			{ flush: "sync" },
-		);
-	}
 }
 
 function toggleTheme(): void {

@@ -36,6 +36,11 @@ function monthKey(year: number, month: number): string {
 	return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
 }
 
+function requestedTimezone(): string | undefined {
+	const queryTz = route.query.tz;
+	return typeof queryTz === "string" && queryTz.trim() ? queryTz.trim() : browserTimezone();
+}
+
 function parseMonthQuery(value: unknown): string | undefined {
 	if (typeof value !== "string") return undefined;
 	const match = /^(\d{4})-(\d{2})$/.exec(value);
@@ -58,7 +63,7 @@ async function loadMonth(key?: string): Promise<void> {
 			year = Number(rawYear);
 			month = Number(rawMonth);
 		}
-		const data = await getReaderMonthReview(year, month, browserTimezone());
+		const data = await getReaderMonthReview(year, month, requestedTimezone());
 		if (!reviewRequest.isCurrent(seq)) return;
 		review.value = data;
 		activeKey.value = monthKey(data.year, data.month);

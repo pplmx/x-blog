@@ -170,7 +170,11 @@ function resetPageImport() {
 }
 
 async function onPageImportFile(event: Event) {
-	const file = (event.target as HTMLInputElement).files?.[0] ?? null;
+	const input = event.target as HTMLInputElement;
+	const file = input.files?.[0] ?? null;
+	// Clear after reading so selecting the same file again fires change (e.g.
+	// retrying after fixing a validation error).
+	input.value = "";
 	const requestId = ++pageImportPreviewSeq;
 	pageImportFile.value = file;
 	pageImportPreview.value = null;
@@ -319,8 +323,13 @@ async function togglePublished(p: { id: number; published: boolean }) {
 	isProcessing.value = true;
 	actionError.value = null;
 	try {
-		await updateAdminPage(p.id, { published: !p.published });
+		const nextPublished = !p.published;
+		await updateAdminPage(p.id, { published: nextPublished });
 		await refresh();
+		if (editingId.value === p.id && editingForm.value) {
+			editingForm.value.published = nextPublished;
+			editingBaseline = JSON.stringify(editingForm.value);
+		}
 	} catch (e) {
 		actionError.value = getErrorMessage(e);
 	} finally {

@@ -52,7 +52,11 @@ async function loadPreview(file: File) {
 }
 
 function onFileChange(event: Event) {
-	const file = (event.target as HTMLInputElement).files?.[0] ?? null;
+	const input = event.target as HTMLInputElement;
+	const file = input.files?.[0] ?? null;
+	// Reset the native value so re-selecting the same file after a failure
+	// triggers change again.
+	input.value = "";
 	selectedFile.value = file;
 	if (file) void loadPreview(file);
 }

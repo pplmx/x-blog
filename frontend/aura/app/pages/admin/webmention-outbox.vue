@@ -233,6 +233,7 @@ function chooseCandidate(target: string) {
 watch(postIdInput, () => {
 	const current = Number(postIdInput.value);
 	if (
+		candidatesLoading.value ||
 		(candidatesPostId.value !== null && current !== candidatesPostId.value) ||
 		!Number.isInteger(current) ||
 		current <= 0

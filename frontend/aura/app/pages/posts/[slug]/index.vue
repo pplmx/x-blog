@@ -492,14 +492,19 @@ function beginReadingSession(postId: number) {
 	}
 	if (isAuthenticated.value) {
 		recordReaderHistory(postId).catch(() => {});
-		// Drop the reader back where they left off, surfacing a small chip so
-		// the jump is not unexplained.
-		resume.restore().then((pos) => {
-			if (pos != null) {
-				resumeChipVisible.value = true;
-				showResumeChip();
-			}
-		});
+		// An explicit fragment deep link (heading anchor, comments, etc.) wins
+		// over the saved scroll offset instead of being overwritten by it.
+		const hasDeepLinkHash = typeof window !== "undefined" && window.location.hash.length > 1;
+		if (!hasDeepLinkHash) {
+			// Drop the reader back where they left off, surfacing a small chip so
+			// the jump is not unexplained.
+			resume.restore().then((pos) => {
+				if (pos != null) {
+					resumeChipVisible.value = true;
+					showResumeChip();
+				}
+			});
+		}
 	}
 }
 
@@ -1135,7 +1140,12 @@ function handleCommentSubmitted(created: Comment | undefined) {
 
 				<!-- Share -->
 				<div class="mt-6">
-					<ShareButtons :title="post.title" :markdown="post.content" :image-url="shareImageUrl" />
+					<ShareButtons
+						:title="post.title"
+						:url="citationUrl"
+						:markdown="post.content"
+						:image-url="shareImageUrl"
+					/>
 				</div>
 
 				<!-- Reading controls: A-/A+ body scale, line height, measure width,

@@ -8,7 +8,7 @@ import { useAdminCategories, useAdminTags } from "~~/api/admin/taxonomy";
 import { useAdminAuthors, useCurrentAdmin } from "~~/api/admin/users";
 import type { ContentLanguage } from "~~/api/contracts/shared";
 import { useSiteInfo } from "~~/api/site";
-import { parseApiDate } from "~~/composables/apiDate";
+
 import { useAdminPostPersistence } from "~~/composables/useAdminPostPersistence";
 import { useAdminTitle } from "~~/composables/useSeo";
 import { copyToClipboard } from "~~/utils/clipboard";
@@ -113,8 +113,12 @@ const manifestPanel = ref<InstanceType<typeof PostPublicationManifestPanel> | nu
 const previewable = computed(() => {
 	if (!currentPostId.value) return false;
 	if (!formData.value.published) return true;
-	const at = parseApiDate(formData.value.publish_at ?? null);
-	return !!at && at.getTime() > Date.now();
+	const raw = formData.value.publish_at;
+	if (!raw) return false;
+	// publish_at holds the zone-less local datetime-local value; parse it in
+	// the browser timezone (matching the publish payload) rather than as UTC.
+	const at = new Date(raw);
+	return !Number.isNaN(at.getTime()) && at.getTime() > Date.now();
 });
 
 async function exportMarkdown() {

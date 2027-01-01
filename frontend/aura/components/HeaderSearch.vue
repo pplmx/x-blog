@@ -74,6 +74,10 @@ function onInput(): void {
 	loading.value = true;
 	open.value = true;
 	activeIndex.value = -1;
+	// Do not leave the prior query's results keyboard-selectable while the new
+	// query is debouncing/loading.
+	results.value = [];
+	searched.value = false;
 	const q = query.value.trim();
 	if (!q) {
 		results.value = [];
@@ -97,7 +101,7 @@ function onKeydown(event: KeyboardEvent): void {
 		}
 	} else if (event.key === "Enter") {
 		event.preventDefault();
-		const post = results.value[activeIndex.value];
+		const post = loading.value ? undefined : results.value[activeIndex.value];
 		if (activeIndex.value >= 0 && post) {
 			pick(post);
 		} else {
