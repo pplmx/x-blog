@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import type { AdminPostDetail, AdminPostTranslationItem, PostForm } from "~~/api/admin/posts";
-import { createPostPreviewLink, fetchAdminPostMarkdown, useAdminPost } from "~~/api/admin/posts";
+import {
+	createPostPreviewLink,
+	fetchAdminPostMarkdown,
+	restorePostRevision,
+	useAdminPost,
+} from "~~/api/admin/posts";
 import { notifyPushSubscribers } from "~~/api/admin/push";
 import { apiErrorMessage } from "~~/api/errors";
 import { useAdminSeries } from "~~/api/admin/series";
@@ -183,6 +188,7 @@ const {
 	autoSaveStatus,
 	discardOfflineDraft,
 	ensureSavedForPostAction,
+	finishRevisionRestore,
 	formatOfflineDraftTime,
 	handleCancel,
 	handleSubmit,
@@ -191,6 +197,7 @@ const {
 	markLoaded,
 	offlineDraft,
 	offlineDraftSavedAt,
+	prepareForRevisionRestore,
 	restoreOfflineDraft,
 	runAutosave,
 	saveSuccess,
@@ -409,11 +416,31 @@ async function handleNotify() {
 	}
 }
 
+async function restoreRevisionSafely(id: number, revisionId: number) {
+	if (!(await prepareForRevisionRestore())) {
+		const error = new Error(t("admin.postEdit.autoSaveBusy")) as Error & {
+			data?: { detail?: string };
+		};
+		error.data = { detail: t("admin.postEdit.autoSaveBusy") };
+		throw error;
+	}
+	try {
+		return await restorePostRevision(id, revisionId);
+	} catch (err) {
+		finishRevisionRestore();
+		throw err;
+	}
+}
+
 /** Refresh the editor form and clear any local draft after a revision restore. */
 async function handleRevisionRestored() {
 	discardOfflineDraft();
-	// Re-fetch the live post so the form reflects the restored state.
-	await postRefresh();
+	try {
+		// Re-fetch the live post so the form reflects the restored state.
+		await postRefresh();
+	} finally {
+		finishRevisionRestore();
+	}
 }
 
 // Reusable post templates: list/edit via /admin/templates, apply from the
@@ -624,6 +651,7 @@ function applyTemplatePatch(patch: Partial<PostForm>) {
 				:post-id="currentPostId"
 				:dirty="isDirty"
 				:after-restore="handleRevisionRestored"
+				:restore-revision="restoreRevisionSafely"
 			/>
 
 			<!-- Reusable post templates: editorial scaffolding, never publishes. -->

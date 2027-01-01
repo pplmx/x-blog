@@ -25,9 +25,8 @@ function updateDarkClass(): void {
 if (typeof window !== "undefined") {
 	watch(
 		isDark,
-		(v) => {
+		() => {
 			updateDarkClass();
-			writeStoredValue("theme", v ? "dark" : "light");
 		},
 		{ flush: "sync" },
 	);
@@ -52,6 +51,9 @@ function initTheme(): void {
 
 function toggleTheme(): void {
 	isDark.value = !isDark.value;
+	// Only an explicit user toggle is persisted; system-derived dark mode must
+	// not lock the visitor out of future OS preference changes.
+	writeStoredValue("theme", isDark.value ? "dark" : "light");
 }
 
 export function useTheme() {

@@ -9,7 +9,7 @@
  * dir) rendered a broken-image icon — the letter placeholder replaces it on
  * @error, so the identity block never degrades to a broken glyph.
  */
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 
 const props = withDefaults(
 	defineProps<{
@@ -45,6 +45,13 @@ const props = withDefaults(
 // img is hidden and the letter placeholder shows instead — a broken image
 // icon is worse than no image.
 const failed = ref(false);
+
+watch(
+	() => props.url,
+	() => {
+		failed.value = false;
+	},
+);
 
 const initial = computed(() => (props.name || "R").charAt(0).toUpperCase());
 </script>

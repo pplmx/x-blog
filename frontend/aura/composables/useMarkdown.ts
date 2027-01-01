@@ -466,7 +466,16 @@ marked.use({
 /** Convert remaining Markdown to HTML and assign heading ids from `allocator`. */
 function convertMarkdownToHtml(md: string, allocator: HeadingIdAllocator): string {
 	try {
-		return normalizeHeadingIds(wrapTables(String(marked.parse(md))), allocator);
+		let html = normalizeHeadingIds(wrapTables(String(marked.parse(md))), allocator);
+		if (allocator.prefix) {
+			// Namespace footnote refs/definitions/backrefs like headings so two
+			// bilingual panes never share DOM ids or jump to the wrong column.
+			html = html.replace(
+				/(href="#|id=")(fn(?:ref)?:)/g,
+				(_match, attr: string, id: string) => `${attr}${allocator.prefix}${id}`,
+			);
+		}
+		return html;
 	} catch {
 		return md;
 	}

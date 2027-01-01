@@ -55,6 +55,7 @@ describe("useTheme", () => {
 		const { isDark, initTheme } = mountTheme(null, true);
 		initTheme();
 		expect(isDark.value).toBe(true);
+		expect(localStorage.getItem("theme")).toBeNull();
 	});
 
 	it("toggles dark mode, persists it, and flips the html class", async () => {

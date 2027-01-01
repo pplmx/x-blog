@@ -628,6 +628,14 @@ describe("segment extraction edge cases", () => {
 });
 
 describe("inline Markdown footnotes ", () => {
+	it("namespaces footnote ids and links per document prefix", () => {
+		const html = markdownToHtml("Text[^1].\n\n[^1]: Note.", { idPrefix: "peer:" });
+		expect(html).toContain('href="#peer:fn:1"');
+		expect(html).toContain('id="peer:fnref:1"');
+		expect(html).toContain('id="peer:fn:1"');
+		expect(html).toContain('href="#peer:fnref:1"');
+	});
+
 	it("renders a footnote reference as a backlinked <sup> and the definition as a footnotes list", () => {
 		// GFM footnote syntax: an author citing a source gets a clickable sup
 		// superscript that jumps to the definition list, instead of the raw

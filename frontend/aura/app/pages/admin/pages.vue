@@ -96,7 +96,7 @@ const editingTranslations = computed<AdminPageTranslationItem[]>(
 	() => editingPage.value?.translations ?? [],
 );
 const translationTargetLanguage = computed<ContentLanguage>(() =>
-	editingForm.value.language === "zh" ? "en" : "zh",
+	(editingPage.value?.language ?? editingForm.value.language) === "zh" ? "en" : "zh",
 );
 const hasTargetTranslation = computed(() =>
 	editingTranslations.value.some((item) => item.language === translationTargetLanguage.value),
@@ -328,7 +328,11 @@ async function togglePublished(p: { id: number; published: boolean }) {
 		await refresh();
 		if (editingId.value === p.id && editingForm.value) {
 			editingForm.value.published = nextPublished;
-			editingBaseline = JSON.stringify(editingForm.value);
+			// Advance only the persisted publish bit on the baseline; unsaved
+			// title/content/language edits must still count as dirty.
+			const baseline = JSON.parse(editingBaseline) as Record<string, unknown>;
+			baseline.published = nextPublished;
+			editingBaseline = JSON.stringify(baseline);
 		}
 	} catch (e) {
 		actionError.value = getErrorMessage(e);

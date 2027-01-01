@@ -48,6 +48,7 @@ export function useAdminPostPersistence(options: AdminPostPersistenceOptions) {
 	let autosaveTimer: TimerHandle | undefined;
 	let autosaveInFlight = false;
 	let autosaveQueued = false;
+	let autosaveSuspended = false;
 	/** True while a route-leave flush runs: skip the new-draft URL bridge. */
 	let isLeavingRoute = false;
 	/** Id of the draft created from a /admin/posts/new session. */
@@ -156,6 +157,7 @@ export function useAdminPostPersistence(options: AdminPostPersistenceOptions) {
 			autosaveQueued = true;
 			return;
 		}
+		if (autosaveSuspended) return;
 		if (isSubmitting.value || (options.isNotifying.value && !force)) return;
 		if (!isDirty.value) return;
 
@@ -236,6 +238,7 @@ export function useAdminPostPersistence(options: AdminPostPersistenceOptions) {
 	watch(
 		formData,
 		() => {
+			if (autosaveSuspended) return;
 			if (loadedSnapshot !== "" && snapshot() !== loadedSnapshot) {
 				isDirty.value = true;
 				scheduleAutosave();
@@ -354,6 +357,25 @@ export function useAdminPostPersistence(options: AdminPostPersistenceOptions) {
 		}
 	}
 
+	/** Cancel pending autosaves and wait for any in-flight write before restore. */
+	async function prepareForRevisionRestore(): Promise<boolean> {
+		clearTimeout(autosaveTimer);
+		autosaveTimer = undefined;
+		autosaveQueued = false;
+		if (autosaveInFlight) {
+			await waitForAutosaveIdle();
+		}
+		if (autosaveInFlight) return false;
+		autosaveSuspended = true;
+		return true;
+	}
+
+	function finishRevisionRestore(): void {
+		autosaveSuspended = false;
+		clearTimeout(autosaveTimer);
+		autosaveTimer = undefined;
+	}
+
 	function handleCancel() {
 		if (isDirty.value && typeof window.confirm === "function") {
 			if (!window.confirm(t("admin.postEdit.confirmDiscard"))) return;
@@ -371,6 +393,7 @@ export function useAdminPostPersistence(options: AdminPostPersistenceOptions) {
 		autoSaveStatus,
 		discardOfflineDraft: offline.discardOfflineDraft,
 		ensureSavedForPostAction,
+		finishRevisionRestore,
 		formatOfflineDraftTime: offline.formatOfflineDraftTime,
 		handleCancel,
 		handleSubmit,
@@ -379,6 +402,7 @@ export function useAdminPostPersistence(options: AdminPostPersistenceOptions) {
 		markLoaded,
 		offlineDraft: offline.offlineDraft,
 		offlineDraftSavedAt: offline.offlineDraftSavedAt,
+		prepareForRevisionRestore,
 		restoreOfflineDraft: offline.restoreOfflineDraft,
 		runAutosave,
 		saveSuccess,

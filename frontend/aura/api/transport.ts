@@ -178,7 +178,15 @@ function resolveRequestPath(path: ApiQueryPath): string {
 /** On admin-endpoint 401 (excluding login), drop the stale session and redirect to login with an internal `next` path. */
 function flagAdminUnauthorized(response: { status?: number } | undefined, path: string): void {
 	if (response?.status !== 401) return;
-	const isAdminPath = path.startsWith("/api/admin/") || path.startsWith("/api/export/");
+	const isAdminPath =
+		path.startsWith("/api/admin/") ||
+		path.startsWith("/api/export/") ||
+		path === "/api/upload" ||
+		path.startsWith("/api/upload/") ||
+		path.startsWith("/api/series") ||
+		path.startsWith("/api/comments/") ||
+		path.startsWith("/api/push/notify") ||
+		path.startsWith("/api/publication-manifests/");
 	if (
 		!isAdminPath ||
 		path.startsWith("/api/admin/login") ||

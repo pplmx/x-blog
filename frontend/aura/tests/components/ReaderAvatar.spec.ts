@@ -46,6 +46,15 @@ describe("ReaderAvatar", () => {
 		expect(wrapper.text()).toContain("R");
 	});
 
+	it("retries image rendering when the avatar URL changes after an error", async () => {
+		const wrapper = mountAvatar({ url: "/static/avatars/gone.png", name: "Riki" });
+		await wrapper.find("img").trigger("error");
+		expect(wrapper.find("img").exists()).toBe(false);
+		await wrapper.setProps({ url: "/static/avatars/new.png" });
+		expect(wrapper.find("img").exists()).toBe(true);
+		expect(wrapper.find("img").attributes("src")).toBe("/static/avatars/new.png");
+	});
+
 	it("applies size classes to both the image and the letter", () => {
 		const withImg = mountAvatar({ url: "/s.png", name: "Riki", size: "w-16 h-16" });
 		expect(withImg.find("img").classes()).toContain("w-16");

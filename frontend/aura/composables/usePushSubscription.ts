@@ -2,7 +2,7 @@
 
 import { ref } from "vue";
 import { base64urlToBytes, bytesToBase64url } from "~~/utils/base64url";
-import { readStoredValue } from "~~/utils/safeStorage";
+import { readStoredValue, writeStoredValue } from "~~/utils/safeStorage";
 
 export type PushStatus =
 	| "unsupported"
@@ -22,7 +22,30 @@ interface NewPostPrefs {
 	categoryId: number | null;
 }
 
-const newPostPrefs = ref<NewPostPrefs>({ want: false, categoryId: null });
+const PUSH_PREFS_KEY = "push_new_post_prefs_v1";
+
+function loadNewPostPrefs(): NewPostPrefs {
+	const raw = readStoredValue(PUSH_PREFS_KEY);
+	if (!raw) return { want: false, categoryId: null };
+	try {
+		const parsed = JSON.parse(raw) as Partial<NewPostPrefs> | null;
+		const want = parsed?.want === true;
+		const categoryId =
+			typeof parsed?.categoryId === "number" && Number.isInteger(parsed.categoryId)
+				? parsed.categoryId
+				: null;
+		return { want, categoryId };
+	} catch {
+		return { want: false, categoryId: null };
+	}
+}
+
+function saveNewPostPrefs(prefs: NewPostPrefs): void {
+	newPostPrefs.value = prefs;
+	writeStoredValue(PUSH_PREFS_KEY, JSON.stringify(prefs));
+}
+
+const newPostPrefs = ref<NewPostPrefs>(loadNewPostPrefs());
 
 export function isSupported(): boolean {
 	return (
@@ -260,8 +283,13 @@ const { status } = pushController;
 
 /** Opt this browser in: remember prefs and join the shared single-flight flow. */
 async function subscribe(prefs?: NewPostPrefs): Promise<void> {
-	if (prefs) newPostPrefs.value = prefs;
+	if (prefs) saveNewPostPrefs(prefs);
 	return pushController.subscribe();
+}
+
+async function unsubscribe(): Promise<void> {
+	await pushController.unsubscribe();
+	saveNewPostPrefs({ want: false, categoryId: null });
 }
 
 /**
@@ -300,7 +328,7 @@ async function syncReaderBinding(): Promise<void> {
  * the next subscribe carries them.
  */
 async function setNewPostPrefs(prefs: NewPostPrefs): Promise<void> {
-	newPostPrefs.value = prefs;
+	saveNewPostPrefs(prefs);
 	if (!isSupported() || status.value !== "subscribed") return;
 	const sub = await getActiveSubscription();
 	if (sub) await syncBackend(sub, "subscribe", prefs);
@@ -311,7 +339,7 @@ export function usePushSubscription() {
 		status,
 		init: pushController.init,
 		subscribe,
-		unsubscribe: pushController.unsubscribe,
+		unsubscribe,
 		syncReaderBinding,
 		setNewPostPrefs,
 		newPostPrefs,

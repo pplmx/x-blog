@@ -91,6 +91,11 @@ describe("extractToc", () => {
 		expect(result[3].id).toBe("d");
 	});
 
+	it("decodes HTML entities in heading text and ids", () => {
+		const result = extractToc("<h2>Q&amp;A and Don&#39;t</h2>");
+		expect(result).toEqual([{ id: "qa-and-dont", level: 2, text: "Q&A and Don't" }]);
+	});
+
 	it("preserves CJK headings instead of collapsing to an empty id ", () => {
 		const html = "<h1>中文标题</h1><h2>Python 入门指南</h2>";
 		const result = extractToc(html);

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 
 import {
 	disableReader2FA,
@@ -28,7 +28,16 @@ const { t } = useLang();
 const { reader, setProfile } = useReaderAuth();
 const { handleStaleSession } = useReaderStaleSession();
 
-const twoFactorEnabled = computed(() => props.enabled ?? reader.value?.two_factor_enabled ?? false);
+const localEnabled = ref<boolean | null>(null);
+watch(
+	() => props.enabled,
+	(value) => {
+		if (value !== null && value !== undefined) localEnabled.value = value;
+	},
+);
+const twoFactorEnabled = computed(
+	() => localEnabled.value ?? props.enabled ?? reader.value?.two_factor_enabled ?? false,
+);
 
 function handlePanelError(err: unknown): boolean {
 	return props.handleError ? props.handleError(err) : handleStaleSession(err);
@@ -94,6 +103,7 @@ async function submitTwoFactorEnable() {
 			result = enabledResult;
 		}
 		twoFactorRecoveryCodes.value = result.recovery_codes;
+		localEnabled.value = true;
 		twoFactorEnrolling.value = false;
 		twoFactorSetupSecret.value = "";
 		twoFactorSetupUri.value = "";
@@ -150,6 +160,7 @@ async function submitTwoFactorDisable() {
 			setProfile(await disableReader2FA(password, code));
 		}
 		twoFactorRecoveryCodes.value = [];
+		localEnabled.value = false;
 		twoFactorDisablePw.value = "";
 		twoFactorDisableCode.value = "";
 	} catch (err) {

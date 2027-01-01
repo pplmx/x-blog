@@ -30,6 +30,8 @@ export function slugify(text: string): string {
  * SSR requests cannot race on module-global state.
  */
 export interface HeadingIdAllocator {
+	/** Document namespace shared by headings and footnotes. */
+	prefix: string;
 	/** Unique id for a heading's text (slugified, with `-1`/`-2` repeats). */
 	forText(text: string): string;
 	/** Preserve an explicit id, suffixing only on an actual collision. */
@@ -49,6 +51,7 @@ export function createHeadingIdAllocator(prefix = ""): HeadingIdAllocator {
 		return candidate;
 	}
 	return {
+		prefix,
 		forText(text: string): string {
 			const base = slugify(text);
 			if (!base) return "";
@@ -65,8 +68,28 @@ export function createHeadingIdAllocator(prefix = ""): HeadingIdAllocator {
 const HEADING_RE = /<h([1-6])\b([^>]*)>([\s\S]*?)<\/h\1\s*>/gi;
 const ID_ATTR_RE = /\bid\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i;
 
+function decodeHtmlEntities(value: string): string {
+	const named: Record<string, string> = {
+		amp: "&",
+		lt: "<",
+		gt: ">",
+		quot: '"',
+		apos: "'",
+	};
+	return value
+		.replace(/&#(x?)([0-9a-f]+);/gi, (_m, hex: string, code: string) => {
+			const point = Number.parseInt(code, hex ? 16 : 10);
+			try {
+				return String.fromCodePoint(point);
+			} catch {
+				return _m;
+			}
+		})
+		.replace(/&([a-z]+);/gi, (match, name: string) => named[name.toLowerCase()] ?? match);
+}
+
 function headingText(inner: string): string {
-	return inner.replace(/<[^>]*>/g, "").trim();
+	return decodeHtmlEntities(inner.replace(/<[^>]*>/g, "")).trim();
 }
 
 function explicitHeadingId(attrs: string): string | null {

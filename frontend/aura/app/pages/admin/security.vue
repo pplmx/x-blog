@@ -22,13 +22,14 @@ const enabled = computed(() => admin.value?.two_factor_enabled ?? false);
 
 async function enableTwoFactor(password: string, code: string) {
 	const result = await enableAdmin2FA(password, code);
-	await refresh();
+	// Recovery codes must still be shown even if the profile refresh fails.
+	void refresh().catch(() => undefined);
 	return result;
 }
 
 async function disableTwoFactor(password: string, code: string) {
 	await disableAdmin2FA(password, code);
-	await refresh();
+	void refresh().catch(() => undefined);
 }
 
 function registerPasskey(name: string, password: string, code?: string, stepUpToken?: string) {
