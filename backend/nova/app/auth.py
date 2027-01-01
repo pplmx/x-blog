@@ -505,7 +505,7 @@ def create_admin_2fa_token(user_id: int, token_version: int = 0) -> str:
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
-async def get_admin_for_2fa(token: str, db: AsyncSession) -> User | None:
+async def get_admin_for_2fa(token: str, db: AsyncSession, *, require_totp: bool = True) -> User | None:
     """Resolve the admin a valid 2FA challenge token names, else None.
 
     Mirrors ``get_reader_for_2fa``: the token must carry the admin-2FA
@@ -524,7 +524,7 @@ async def get_admin_for_2fa(token: str, db: AsyncSession) -> User | None:
     if (
         user is None
         or user.role not in ADMIN_ROLES
-        or user.two_factor_enabled is False
+        or (require_totp and user.two_factor_enabled is False)
         or token_version != (user.token_version or 0)
     ):
         return None

@@ -398,6 +398,15 @@ class TestNotifyAuth:
 
 
 class TestNotifyDispatch:
+    async def test_notify_rejects_open_redirect_url_variants(self, client, auth_headers):
+        for bad_url in ["/\\evil.example", "//evil.example", "/ok\n", "https://evil.example"]:
+            response = await client.post(
+                "/api/push/notify",
+                json={"title": "Hi", "url": bad_url},
+                headers=auth_headers,
+            )
+            assert response.status_code == 422, (bad_url, response.text)
+
     async def test_broadcast_skips_deactivated_reader_subscriptions(self, client, auth_headers, db_session):
         from app.auth import ReaderAccount
 

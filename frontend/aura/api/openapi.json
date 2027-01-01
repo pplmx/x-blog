@@ -738,6 +738,49 @@
         "title": "AdminPasskeyDeleteRequest",
         "type": "object"
       },
+      "AdminPasskeyLogin2FAOptions": {
+        "properties": {
+          "mfa_token": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Mfa Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mfa_token"
+        ],
+        "title": "AdminPasskeyLogin2FAOptions",
+        "type": "object"
+      },
+      "AdminPasskeyLogin2FAVerify": {
+        "properties": {
+          "challenge_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": true,
+            "title": "Credential",
+            "type": "object"
+          },
+          "mfa_token": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Mfa Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mfa_token",
+          "challenge_id",
+          "credential"
+        ],
+        "title": "AdminPasskeyLogin2FAVerify",
+        "type": "object"
+      },
       "AdminPasskeyRegistrationOptionsRequest": {
         "description": "Step-up proof required before minting a passkey enrollment challenge.\n\nPassword is always required. If the admin has TOTP enabled, ``code`` must\nalso carry a live TOTP or single-use recovery code (consumed atomically).\nPasskey-only admins must instead present a short-lived step-up token.",
         "properties": {
@@ -6470,6 +6513,11 @@
             ],
             "title": "Mfa Token"
           },
+          "passkey_available": {
+            "default": false,
+            "title": "Passkey Available",
+            "type": "boolean"
+          },
           "token_type": {
             "anyOf": [
               {
@@ -6480,6 +6528,11 @@
               }
             ],
             "title": "Token Type"
+          },
+          "totp_available": {
+            "default": false,
+            "title": "Totp Available",
+            "type": "boolean"
           },
           "two_factor_required": {
             "default": false,
@@ -8075,6 +8128,19 @@
       },
       "PasswordChangeRequest": {
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 6,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "current_password": {
             "title": "Current Password",
             "type": "string"
@@ -8085,6 +8151,19 @@
             "minLength": 8,
             "title": "New Password",
             "type": "string"
+          },
+          "step_up_token": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Up Token"
           }
         },
         "required": [
@@ -11344,6 +11423,19 @@
       "ReaderEmailChangeRequest": {
         "description": "Start an email change: the new login address + the current password.\n\nThe password proves control of the account now; ownership of the NEW\naddress is proven separately by the emailed verification link\n. Same email shape/bounds as registration.",
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 6,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "current_password": {
             "maxLength": 254,
             "minLength": 1,
@@ -11355,6 +11447,19 @@
             "minLength": 3,
             "title": "New Email",
             "type": "string"
+          },
+          "step_up_token": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Up Token"
           }
         },
         "required": [
@@ -12014,6 +12119,19 @@
       "ReaderPasswordChange": {
         "description": "Password rotation: verify the current one, set a new one.\n\nnew_password bounds mirror registration (bcrypt only hashes the first 72\nbytes — equality between effective and stored credential requires the same\ncap on both ends, security review).",
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 6,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "current_password": {
             "maxLength": 72,
             "minLength": 1,
@@ -19170,6 +19288,88 @@
           }
         ],
         "summary": "List Passkeys",
+        "tags": [
+          "admin-passkeys"
+        ]
+      }
+    },
+    "/api/admin/passkeys/login/2fa/options": {
+      "post": {
+        "operationId": "login_2fa_options_api_admin_passkeys_login_2fa_options_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminPasskeyLogin2FAOptions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyChallengeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Login 2Fa Options",
+        "tags": [
+          "admin-passkeys"
+        ]
+      }
+    },
+    "/api/admin/passkeys/login/2fa/verify": {
+      "post": {
+        "operationId": "login_2fa_verify_api_admin_passkeys_login_2fa_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminPasskeyLogin2FAVerify"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyLoginResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Login 2Fa Verify",
         "tags": [
           "admin-passkeys"
         ]

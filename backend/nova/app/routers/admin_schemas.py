@@ -30,6 +30,8 @@ class LoginResponse(BaseModel):
     token_type: str | None = None
     two_factor_required: bool = False
     mfa_token: str | None = None
+    totp_available: bool = False
+    passkey_available: bool = False
 
 
 class AdminLogin2FA(BaseModel):
@@ -420,6 +422,8 @@ class PasswordChangeRequest(BaseModel):
         max_length=72,
         description="New password must be at least 8 characters",
     )
+    code: Annotated[NonNulStr, Field(min_length=6, max_length=64)] | None = None
+    step_up_token: Annotated[NonNulStr, Field(min_length=1, max_length=2048)] | None = None
 
 
 class CommentFeatureRequest(BaseModel):

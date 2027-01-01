@@ -198,7 +198,14 @@ async def change_password(
     current_user: Annotated[auth.User, Depends(get_current_admin)],
 ):
     try:
-        return await admin_service.change_password(db, current_user, body.current_password, body.new_password)
+        return await admin_service.change_password(
+            db,
+            current_user,
+            body.current_password,
+            body.new_password,
+            code=body.code,
+            step_up_token=body.step_up_token,
+        )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 

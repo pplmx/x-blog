@@ -518,8 +518,7 @@ async def admin_has_credentials(db: AsyncSession, user_id: int) -> bool:
     ).scalar_one_or_none() is not None
 
 
-async def admin_begin_step_up(db: AsyncSession, user: auth.User) -> tuple[str, dict[str, Any]]:
-    """Issue a passkey assertion challenge bound to this admin's credentials."""
+async def _admin_begin_challenge(db: AsyncSession, user: auth.User, *, purpose: str) -> tuple[str, dict[str, Any]]:
     existing = await list_credentials(db, user.id)
     allow = [descriptor for credential in existing if (descriptor := _descriptor(credential)) is not None]
     challenge = secrets.token_bytes(32)
@@ -530,18 +529,19 @@ async def admin_begin_step_up(db: AsyncSession, user: auth.User) -> tuple[str, d
         allow_credentials=allow,
         user_verification=UserVerificationRequirement.REQUIRED,
     )
-    challenge_id = await store_challenge(db, purpose="step_up", challenge=challenge, user_id=user.id)
+    challenge_id = await store_challenge(db, purpose=purpose, challenge=challenge, user_id=user.id)
     return challenge_id, options_to_json_dict(options)
 
 
-async def admin_finish_step_up(
+async def _admin_finish_challenge(
     db: AsyncSession,
     user: auth.User,
     *,
     challenge_id: str,
     credential: dict[str, Any],
+    purpose: str,
 ) -> None:
-    challenge = await consume_challenge(db, challenge_id=challenge_id, purpose="step_up", user_id=user.id)
+    challenge = await consume_challenge(db, challenge_id=challenge_id, purpose=purpose, user_id=user.id)
     if challenge is None:
         raise PasskeyError(_GENERIC_SECOND_FACTOR_ERROR, status_code=401)
     try:
@@ -565,6 +565,35 @@ async def admin_finish_step_up(
         stored=stored,
         error_message=_GENERIC_SECOND_FACTOR_ERROR,
     )
+
+
+async def admin_begin_step_up(db: AsyncSession, user: auth.User) -> tuple[str, dict[str, Any]]:
+    """Issue a passkey assertion challenge bound to this admin's credentials."""
+    return await _admin_begin_challenge(db, user, purpose="step_up")
+
+
+async def admin_finish_step_up(
+    db: AsyncSession,
+    user: auth.User,
+    *,
+    challenge_id: str,
+    credential: dict[str, Any],
+) -> None:
+    await _admin_finish_challenge(db, user, challenge_id=challenge_id, credential=credential, purpose="step_up")
+
+
+async def admin_begin_second_factor(db: AsyncSession, user: auth.User) -> tuple[str, dict[str, Any]]:
+    return await _admin_begin_challenge(db, user, purpose="login_2fa")
+
+
+async def admin_finish_second_factor(
+    db: AsyncSession,
+    user: auth.User,
+    *,
+    challenge_id: str,
+    credential: dict[str, Any],
+) -> None:
+    await _admin_finish_challenge(db, user, challenge_id=challenge_id, credential=credential, purpose="login_2fa")
 
 
 async def delete_credential(

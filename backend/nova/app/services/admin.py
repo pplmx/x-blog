@@ -70,6 +70,7 @@ from app.repositories.settings import (
     upsert_site_setting,
 )
 from app.services import avatar_storage, post_lifecycle, two_factor
+from app.services import passkeys as passkey_service
 from app.services import translations as translations_service
 from app.services.comments import (
     _notify_comment_approved,
@@ -874,6 +875,9 @@ async def change_password(
     current_user: auth.User,
     current_password: str,
     new_password: str,
+    *,
+    code: str | None = None,
+    step_up_token: str | None = None,
 ) -> dict:
     """Change the current admin's password.
 
@@ -882,6 +886,13 @@ async def change_password(
     """
     if not await auth.verify_password_async(current_password, current_user.password):
         raise ValueError("Current password is incorrect")
+    if current_user.two_factor_enabled:
+        if not code or not await two_factor.complete_second_factor_login(db, auth.User, current_user, code):
+            raise ValueError("Invalid authentication code")
+    elif await passkey_service.admin_has_credentials(db, current_user.id) and not (
+        step_up_token and auth.verify_admin_step_up_token(step_up_token, current_user)
+    ):
+        raise ValueError("Passkey verification required")
     expected_version = current_user.token_version or 0
     new_password_hash = await auth.get_password_hash_async(new_password)
     rotated = cast(

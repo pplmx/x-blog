@@ -148,6 +148,25 @@ class TestCommentHistory:
         assert body["items"][0]["post_id"] == post.id
         assert body["items"][0]["status"] == "approved"
 
+    async def test_hidden_post_brief_is_omitted_from_comment_history(self, client, db_session):
+        from app import models
+        from app.repositories.comments import approve_comment
+
+        post = await _create_post(db_session, slug="hidden-comment-history")
+        token = await _token(client)
+        created = (await _post_comment(client, post.id, headers=_auth(token))).json()
+        await approve_comment(db_session, created["id"], approved=True)
+        row = await db_session.get(models.Post, post.id)
+        assert row is not None
+        row.published = False
+        await db_session.commit()
+
+        body = (await client.get("/api/reader/me/comments", headers=_auth(token))).json()
+        assert body["total"] == 1
+        assert body["items"][0]["id"] == created["id"]
+        assert body["items"][0]["post"] is None
+        assert "hidden-comment-history" not in body["items"][0].__repr__()
+
     async def test_pending_comments_shown_as_pending(self, client, db_session):
         """A pending comment is the author's own content — show it with a
         pending status (moderated-blog visibility: the author knows it is in

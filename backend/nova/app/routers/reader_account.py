@@ -269,6 +269,7 @@ async def change_my_password(
             current_reader,
             payload.current_password,
             payload.new_password,
+            code=payload.code,
             step_up_token=payload.step_up_token,
         )
     except ValueError as e:
@@ -365,7 +366,12 @@ async def request_email_change(
     """
     try:
         return await reader_service.request_email_change(
-            db, current_reader, payload.current_password, payload.new_email
+            db,
+            current_reader,
+            payload.current_password,
+            payload.new_email,
+            code=payload.code,
+            step_up_token=payload.step_up_token,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None

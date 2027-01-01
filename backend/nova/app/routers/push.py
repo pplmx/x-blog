@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Annotated
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, field_validator
@@ -61,7 +62,15 @@ class NotifyRequest(BaseModel):
     @field_validator("url")
     @classmethod
     def check_same_site_url(cls, value: str) -> str:
-        if not value.startswith("/") or value.startswith("//") or ":" in value.split("/")[0]:
+        if (
+            not value.startswith("/")
+            or value.startswith("//")
+            or "\\" in value
+            or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in value)
+        ):
+            raise ValueError("url must be a same-site relative path, e.g. /posts/my-post")
+        parsed = urlsplit(value)
+        if parsed.scheme or parsed.netloc:
             raise ValueError("url must be a same-site relative path, e.g. /posts/my-post")
         return value
 

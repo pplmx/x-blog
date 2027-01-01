@@ -184,13 +184,37 @@ class TestLoginRequiresSecondStep:
         resp = await client.post(LOGIN_2FA, json={"mfa_token": "not-a-jwt", "code": "123456"})
         assert resp.status_code == 401
 
+    async def test_password_change_requires_totp_when_enabled(self, client):
+        token, secret, _ = await _enrolled_reader(client, email="mfa-pwgate@example.com")
+        blocked = await client.post(
+            PASSWORD,
+            json={"current_password": "readerpass123", "new_password": "newpass456"},
+            headers=_auth(token),
+        )
+        assert blocked.status_code == 401
+        assert blocked.json()["error"]["message"] == "Invalid authentication code"
+        allowed = await client.post(
+            PASSWORD,
+            json={
+                "current_password": "readerpass123",
+                "new_password": "newpass456",
+                "code": pyotp.TOTP(secret).now(),
+            },
+            headers=_auth(token),
+        )
+        assert allowed.status_code == 200, allowed.text
+
     async def test_an_mfa_token_dies_when_the_password_changes(self, client):
         token, secret, _ = await _enrolled_reader(client, email="mfa-passchange@example.com")
         mfa = (await _login(client, "mfa-passchange@example.com")).json()["mfa_token"]
         # Bump token_version via a password change (also invalidates old JWTs).
         resp = await client.post(
             PASSWORD,
-            json={"current_password": "readerpass123", "new_password": "newpass456"},
+            json={
+                "current_password": "readerpass123",
+                "new_password": "newpass456",
+                "code": pyotp.TOTP(secret).now(),
+            },
             headers=_auth(token),
         )
         assert resp.status_code == 200

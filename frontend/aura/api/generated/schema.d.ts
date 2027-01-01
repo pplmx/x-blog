@@ -1018,6 +1018,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/passkeys/login/2fa/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Login 2Fa Options */
+        post: operations["login_2fa_options_api_admin_passkeys_login_2fa_options_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/passkeys/login/2fa/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Login 2Fa Verify */
+        post: operations["login_2fa_verify_api_admin_passkeys_login_2fa_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/passkeys/login/options": {
         parameters: {
             query?: never;
@@ -7292,6 +7326,22 @@ export interface components {
             /** Step Up Token */
             step_up_token?: string | null;
         };
+        /** AdminPasskeyLogin2FAOptions */
+        AdminPasskeyLogin2FAOptions: {
+            /** Mfa Token */
+            mfa_token: string;
+        };
+        /** AdminPasskeyLogin2FAVerify */
+        AdminPasskeyLogin2FAVerify: {
+            /** Challenge Id */
+            challenge_id: string;
+            /** Credential */
+            credential: {
+                [key: string]: unknown;
+            };
+            /** Mfa Token */
+            mfa_token: string;
+        };
         /**
          * AdminPasskeyRegistrationOptionsRequest
          * @description Step-up proof required before minting a passkey enrollment challenge.
@@ -9867,8 +9917,18 @@ export interface components {
             access_token?: string | null;
             /** Mfa Token */
             mfa_token?: string | null;
+            /**
+             * Passkey Available
+             * @default false
+             */
+            passkey_available: boolean;
             /** Token Type */
             token_type?: string | null;
+            /**
+             * Totp Available
+             * @default false
+             */
+            totp_available: boolean;
             /**
              * Two Factor Required
              * @default false
@@ -10626,6 +10686,8 @@ export interface components {
         };
         /** PasswordChangeRequest */
         PasswordChangeRequest: {
+            /** Code */
+            code?: string | null;
             /** Current Password */
             current_password: string;
             /**
@@ -10633,6 +10695,8 @@ export interface components {
              * @description New password must be at least 8 characters
              */
             new_password: string;
+            /** Step Up Token */
+            step_up_token?: string | null;
         };
         /** Post */
         Post: {
@@ -11941,10 +12005,14 @@ export interface components {
          *     . Same email shape/bounds as registration.
          */
         ReaderEmailChangeRequest: {
+            /** Code */
+            code?: string | null;
             /** Current Password */
             current_password: string;
             /** New Email */
             new_email: string;
+            /** Step Up Token */
+            step_up_token?: string | null;
         };
         /** ReaderFollowResponse */
         ReaderFollowResponse: {
@@ -12209,6 +12277,8 @@ export interface components {
          *     cap on both ends, security review).
          */
         ReaderPasswordChange: {
+            /** Code */
+            code?: string | null;
             /** Current Password */
             current_password: string;
             /** New Password */
@@ -15714,6 +15784,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PasskeyCredentialView"][];
+                };
+            };
+        };
+    };
+    login_2fa_options_api_admin_passkeys_login_2fa_options_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminPasskeyLogin2FAOptions"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyChallengeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    login_2fa_verify_api_admin_passkeys_login_2fa_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminPasskeyLogin2FAVerify"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyLoginResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

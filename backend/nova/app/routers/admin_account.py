@@ -36,6 +36,7 @@ from app.schemas import (
 )
 from app.services import admin as admin_service
 from app.services import audit as audit_service
+from app.services import passkeys as passkey_service
 from app.services import two_factor as two_factor_service
 
 router = APIRouter(tags=["admin"])
@@ -75,10 +76,13 @@ async def login(
             detail="Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    if user.two_factor_enabled:
+    passkey_available = await passkey_service.admin_has_credentials(db, user.id)
+    if user.two_factor_enabled or passkey_available:
         return {
             "two_factor_required": True,
             "mfa_token": auth.create_admin_2fa_token(user.id, token_version=user.token_version or 0),
+            "totp_available": bool(user.two_factor_enabled),
+            "passkey_available": passkey_available,
         }
     return admin_service.build_admin_login_response(user)
 

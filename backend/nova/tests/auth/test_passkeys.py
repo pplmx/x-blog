@@ -292,6 +292,41 @@ async def test_registration_challenge_is_single_use_and_origin_checked(client, a
     assert expired.status_code == 400
 
 
+async def test_password_login_requires_registered_passkey_as_second_factor(client, auth_headers):
+    authenticator = VirtualAuthenticator()
+    await _register(client, auth_headers, authenticator)
+
+    password_login = await client.post(
+        "/api/admin/login",
+        data={"username": "testadmin", "password": "testpass123"},
+    )
+    assert password_login.status_code == 200, password_login.text
+    body = password_login.json()
+    assert body.get("access_token") is None
+    assert body["two_factor_required"] is True
+    assert body["totp_available"] is False
+    assert body["passkey_available"] is True
+    mfa_token = body["mfa_token"]
+
+    options_response = await client.post(
+        "/api/admin/passkeys/login/2fa/options",
+        json={"mfa_token": mfa_token},
+    )
+    assert options_response.status_code == 200, options_response.text
+    options_body = options_response.json()
+    credential = authenticator.assertion_credential(options_body["options"])
+    verified = await client.post(
+        "/api/admin/passkeys/login/2fa/verify",
+        json={
+            "mfa_token": mfa_token,
+            "challenge_id": options_body["challenge_id"],
+            "credential": credential,
+        },
+    )
+    assert verified.status_code == 200, verified.text
+    assert verified.json()["access_token"]
+
+
 async def test_login_rejects_bad_assertions_replay_and_deleted_credentials(client, auth_headers):
     authenticator = VirtualAuthenticator()
     registered = await _register(client, auth_headers, authenticator)
@@ -460,10 +495,21 @@ async def test_password_change_revokes_admin_passkeys_and_pending_challenges(cli
     )
     assert pending.status_code == 200
 
-    changed = await client.post(
+    blocked_change = await client.post(
         "/api/admin/password",
         headers=auth_headers,
         json={"current_password": "testpass123", "new_password": "newpass456"},
+    )
+    assert blocked_change.status_code == 400
+    assert "Passkey verification required" in blocked_change.text
+    changed = await client.post(
+        "/api/admin/password",
+        headers=auth_headers,
+        json={
+            "current_password": "testpass123",
+            "new_password": "newpass456",
+            "step_up_token": step_up,
+        },
     )
     assert changed.status_code == 200, changed.text
 

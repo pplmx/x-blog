@@ -426,6 +426,36 @@ async def test_confirm_old_link_after_rerequest_is_400(client, smtp_sink):
     assert (await client.post("/api/reader/me/email/confirm", json={"token": second})).status_code == 200
 
 
+async def test_email_change_requires_totp_when_enabled(client, smtp_sink):
+    import pyotp
+
+    token = await _register(client, "totp-email-change@example.com")
+    setup = await client.post("/api/reader/me/2fa/setup", headers=_bearer(token))
+    assert setup.status_code == 200, setup.text
+    secret = setup.json()["secret"]
+    enabled = await client.post(
+        "/api/reader/me/2fa/enable",
+        headers=_bearer(token),
+        json={"current_password": "readerpass123", "code": pyotp.TOTP(secret).now()},
+    )
+    assert enabled.status_code == 200, enabled.text
+    body_base = {"new_email": "totp-new@example.com", "current_password": "readerpass123"}
+    blocked = await client.post(
+        "/api/reader/me/email/request",
+        json=body_base,
+        headers=_bearer(token),
+    )
+    assert blocked.status_code == 401
+    assert blocked.json()["error"]["message"] == "Invalid authentication code"
+    allowed = await client.post(
+        "/api/reader/me/email/request",
+        json={**body_base, "code": pyotp.TOTP(secret).now()},
+        headers=_bearer(token),
+    )
+    assert allowed.status_code == 202, allowed.text
+    assert smtp_sink.sent
+
+
 @pytest.mark.usefixtures("smtp_sink")
 async def test_failing_send_does_not_clear_a_newer_pending_request(client, db_session, monkeypatch):
     from sqlalchemy import update

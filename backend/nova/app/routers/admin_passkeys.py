@@ -97,6 +97,16 @@ class PasskeyLoginResponse(BaseModel):
     token_type: str = "bearer"
 
 
+class AdminPasskeyLogin2FAOptions(BaseModel):
+    mfa_token: Annotated[NonNulStr, Field(min_length=1, max_length=2048)]
+
+
+class AdminPasskeyLogin2FAVerify(BaseModel):
+    mfa_token: Annotated[NonNulStr, Field(min_length=1, max_length=2048)]
+    challenge_id: Annotated[NonNulStr, Field(min_length=1, max_length=128)]
+    credential: dict[str, Any]
+
+
 @router.get("", response_model=list[PasskeyCredentialView])
 async def list_passkeys(
     current_user: CurrentAdmin,
@@ -247,6 +257,57 @@ async def step_up_verify(
             detail="Invalid or expired passkey verification",
         ) from exc
     return {"step_up_token": auth.create_admin_step_up_token(current_user.id, current_user.token_version or 0)}
+
+
+@router.post("/login/2fa/options", response_model=PasskeyChallengeResponse)
+@limiter.limit(f"{RATE_LIMIT_AUTH}/minute")
+async def login_2fa_options(
+    request: Request,  # noqa: ARG001
+    payload: AdminPasskeyLogin2FAOptions,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    user = await auth.get_admin_for_2fa(payload.mfa_token, db, require_totp=False)
+    if user is None or not await passkey_service.admin_has_credentials(db, user.id):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired login attempt",
+        )
+    try:
+        challenge_id, options = await passkey_service.admin_begin_second_factor(db, user)
+    except PasskeyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired login attempt",
+        ) from exc
+    return {"challenge_id": challenge_id, "options": options}
+
+
+@router.post("/login/2fa/verify", response_model=PasskeyLoginResponse)
+@limiter.limit(f"{RATE_LIMIT_AUTH}/minute")
+async def login_2fa_verify(
+    request: Request,  # noqa: ARG001
+    payload: AdminPasskeyLogin2FAVerify,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    user = await auth.get_admin_for_2fa(payload.mfa_token, db, require_totp=False)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired login attempt",
+        )
+    try:
+        await passkey_service.admin_finish_second_factor(
+            db,
+            user,
+            challenge_id=payload.challenge_id,
+            credential=payload.credential,
+        )
+    except PasskeyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired login attempt",
+        ) from exc
+    return admin_service.build_admin_login_response(user)
 
 
 @router.post("/login/options", response_model=PasskeyChallengeResponse)

@@ -746,6 +746,7 @@ class ReaderPasswordChange(BaseModel):
 
     current_password: str = Field(min_length=1, max_length=72)
     new_password: BcryptPassword = Field(min_length=8, max_length=72)
+    code: Annotated[NonNulStr, Field(min_length=6, max_length=64)] | None = None
     step_up_token: Annotated[NonNulStr, Field(min_length=1, max_length=2048)] | None = None
 
 
@@ -758,6 +759,8 @@ class ReaderEmailChangeRequest(BaseModel):
 
     new_email: Annotated[NonNulStr, Field(min_length=3, max_length=254, pattern=_EMAIL_PATTERN)]
     current_password: str = Field(min_length=1, max_length=254)
+    code: Annotated[NonNulStr, Field(min_length=6, max_length=64)] | None = None
+    step_up_token: Annotated[NonNulStr, Field(min_length=1, max_length=2048)] | None = None
 
     @field_validator("new_email", mode="before")
     @classmethod

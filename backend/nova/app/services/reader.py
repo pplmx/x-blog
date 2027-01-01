@@ -25,6 +25,7 @@ from app.middleware.logging import get_logger
 from app.repositories._base import (
     effective_publish_ts,
     is_publicly_visible,
+    public_post_clause,
     utc_now_naive,
 )
 from app.repositories.bookmarks import (
@@ -289,12 +290,30 @@ async def remove_my_avatar(
     return current_reader
 
 
+async def _require_reader_sensitive_step_up(
+    db: AsyncSession,
+    reader: auth.ReaderAccount,
+    *,
+    code: str | None,
+    step_up_token: str | None,
+) -> None:
+    if reader.two_factor_enabled:
+        if not code or not await two_factor.complete_second_factor_login(db, auth.ReaderAccount, reader, code):
+            raise AppException(ErrorCode.UNAUTHORIZED, "Invalid authentication code", status_code=401)
+        return
+    if await passkey_service.reader_has_credentials(db, reader.id) and not (
+        step_up_token and auth.verify_reader_step_up_token(step_up_token, reader)
+    ):
+        raise AppException(ErrorCode.UNAUTHORIZED, "Passkey verification required", status_code=401)
+
+
 async def change_my_password(
     db: AsyncSession,
     current_reader: auth.ReaderAccount,
     current_password: str,
     new_password: str,
     *,
+    code: str | None = None,
     step_up_token: str | None = None,
 ) -> tuple[auth.ReaderAccount, str]:
     """Rotate the reader's password, revoking all other sessions.
@@ -306,12 +325,7 @@ async def change_my_password(
     """
     if not await auth.verify_password_async(current_password, current_reader.password):
         raise AppException(ErrorCode.UNAUTHORIZED, "Incorrect current password", status_code=401)
-    if (
-        await passkey_service.reader_has_credentials(db, current_reader.id)
-        and not current_reader.two_factor_enabled
-        and not (step_up_token and auth.verify_reader_step_up_token(step_up_token, current_reader))
-    ):
-        raise AppException(ErrorCode.UNAUTHORIZED, "Passkey verification required", status_code=401)
+    await _require_reader_sensitive_step_up(db, current_reader, code=code, step_up_token=step_up_token)
     expected_version = current_reader.token_version or 0
     new_password_hash = await auth.get_password_hash_async(new_password)
     # Compare-and-swap the credential epoch: two concurrent password changes
@@ -454,6 +468,9 @@ async def request_email_change(
     current_reader: auth.ReaderAccount,
     current_password: str,
     new_email: str,
+    *,
+    code: str | None = None,
+    step_up_token: str | None = None,
 ) -> dict[str, str]:
     """Start an email change: prove the account, then email a link to the NEW
     address.
@@ -469,6 +486,7 @@ async def request_email_change(
     """
     if not await auth.verify_password_async(current_password, current_reader.password):
         raise AppException(ErrorCode.UNAUTHORIZED, "Incorrect current password", status_code=401)
+    await _require_reader_sensitive_step_up(db, current_reader, code=code, step_up_token=step_up_token)
     new_email = new_email.strip().lower()
     if new_email == current_reader.email:
         raise ValueError("New email must differ from the current email")
@@ -914,7 +932,18 @@ async def get_reader_comments_with_posts(
     post_ids = {comment.post_id for comment in comments}
     posts_by_id: dict[int, models.Post] = {}
     if post_ids:
-        rows = (await db.execute(select(models.Post).where(models.Post.id.in_(post_ids)))).scalars().all()
+        rows = (
+            (
+                await db.execute(
+                    select(models.Post).where(
+                        models.Post.id.in_(post_ids),
+                        public_post_clause(utc_now_naive()),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
         posts_by_id = {post.id: post for post in rows}
     return comments, total, posts_by_id
 
