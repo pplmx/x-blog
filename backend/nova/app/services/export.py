@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
@@ -68,7 +68,7 @@ async def iter_post_csv_rows(
         # "scheduled" (same split as the admin list endpoint and _csv_status).
         stmt = stmt.where(public_post_clause(now))
     elif status == "draft":
-        stmt = stmt.where(models.Post.published == False)  # noqa: E712
+        stmt = stmt.where(or_(models.Post.published.is_(False), models.Post.published.is_(None)))
     elif status == "scheduled":
         # "Scheduled" means actually going live: published AND not yet its
         # publish time. A future-publish_at DRAFT never goes live, so it does

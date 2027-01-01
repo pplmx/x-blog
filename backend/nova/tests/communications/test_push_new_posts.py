@@ -300,6 +300,31 @@ class TestPublishFanOut:
             await _create_post(client, auth_headers, slug="dead-sub")
         assert (await db_session.execute(select(func.count()).select_from(models.PushSubscription))).scalar_one() == 0
 
+    async def test_binding_restamp_without_prefs_preserves_existing_preferences(self, client, db_session):
+        from app import models
+
+        reg = await client.post(
+            "/api/reader/register",
+            json={"email": "restamp-prefs@example.com", "password": "readerpass123"},
+        )
+        assert reg.status_code == 201, reg.text
+        headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}
+        subscribed = await client.post(
+            "/api/push/subscribe", json=_subscribe_body(want_new_posts=True), headers=headers
+        )
+        assert subscribed.status_code == 200, subscribed.text
+        body = _subscribe_body()
+        body.pop("want_new_posts", None)
+        body.pop("new_post_category_id", None)
+        restamped = await client.post("/api/push/subscribe", json=body, headers=headers)
+        assert restamped.status_code == 200, restamped.text
+        row = (
+            await db_session.execute(
+                select(models.PushSubscription).where(models.PushSubscription.endpoint == ENDPOINT)
+            )
+        ).scalar_one()
+        assert row.want_new_posts is True
+
     async def test_retry_rechecks_subscription_preference(self, client, auth_headers, db_session, monkeypatch):
         from app import models
         from app.ops import periodic

@@ -11882,11 +11882,8 @@ export interface components {
             keys: components["schemas"]["SubscriptionKeys"];
             /** New Post Category Id */
             new_post_category_id?: number | null;
-            /**
-             * Want New Posts
-             * @default false
-             */
-            want_new_posts: boolean;
+            /** Want New Posts */
+            want_new_posts?: boolean | null;
         };
         /** PushSubscriptionResponse */
         PushSubscriptionResponse: {

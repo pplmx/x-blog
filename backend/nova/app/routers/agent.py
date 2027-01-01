@@ -343,7 +343,7 @@ class GetPostManifestArgs(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     slug: Annotated[str, Field(min_length=1, max_length=200)]
-    version: Annotated[int, Field(ge=1)] | None = None
+    version: Annotated[int, Field(ge=1, le=2_147_483_647)] | None = None
 
     @field_validator("slug", mode="before")
     @classmethod
@@ -449,7 +449,7 @@ MCP_TOOLS: list[dict[str, Any]] = [
             "required": ["slug"],
             "properties": {
                 "slug": {"type": "string", "minLength": 1, "maxLength": 200},
-                "version": {"type": "integer", "minimum": 1},
+                "version": {"type": "integer", "minimum": 1, "maximum": 2147483647},
             },
         },
     },

@@ -11,7 +11,7 @@ from app import auth, models, schemas
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.pagination import pagination_dict
-from app.infra.limiter import RATE_LIMIT_WRITE
+from app.infra.limiter import RATE_LIMIT_READ, RATE_LIMIT_WRITE
 from app.routers._routing import reader_limit
 from app.routers.reader_schemas import (
     NotificationClearReadResponse,
@@ -53,7 +53,9 @@ VALID_READER_COMMENT_STATUSES = ("all", "pending", "approved", "rejected")
 
 
 @router.get("/me/comments", response_model=ReaderCommentListResponse)
+@reader_limit(f"{RATE_LIMIT_READ}/minute")
 async def list_my_comments(
+    request: Request,  # noqa: ARG001
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
     status: Annotated[str, Query(description="all | pending | approved | rejected")] = "all",

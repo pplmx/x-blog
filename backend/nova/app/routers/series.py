@@ -15,6 +15,7 @@ from app.core.exceptions import value_error_status
 from app.infra import shared_cache
 from app.infra.cache import clear_posts_list_cache
 from app.infra.limiter import RATE_LIMIT_WRITE, limiter
+from app.repositories.notifications import maybe_notify_due_scheduled_posts_throttled
 from app.schemas import IdInt
 from app.services import series as series_service
 from app.services import series_export
@@ -43,6 +44,7 @@ async def _get_series_or_404(
 
 @router.get("", response_model=list[schemas.SeriesPublic])
 async def list_series(request: Request, db: Annotated[AsyncSession, Depends(get_db)]):
+    await maybe_notify_due_scheduled_posts_throttled(db)
     # One grouped count query for every series' visible-post count, not a
     # per-series count. The list is small and computed per
     # request instead of cached — only the detail payload (which builds
@@ -68,6 +70,7 @@ async def get_series(
     db: Annotated[AsyncSession, Depends(get_db)],
     language: ContentLanguage | None = None,
 ):
+    await maybe_notify_due_scheduled_posts_throttled(db)
     cache_key = (slug, language)
     cached = await shared_cache.get("series", cache_key)
     if cached is not None:
@@ -106,6 +109,7 @@ async def get_series_markdown(
     language: ContentLanguage | None = None,
 ):
     """Download all visible posts in a series as one Markdown document."""
+    await maybe_notify_due_scheduled_posts_throttled(db)
     series = await _get_series_or_404(db, slug, redirect_suffix=".md")
     posts = await series_service.get_series_visible_posts(db, series, language=language)
     if not posts:
@@ -124,6 +128,7 @@ async def get_series_epub(
     language: ContentLanguage | None = None,
 ):
     """Download all visible posts in a series as a minimal EPUB 3 e-book."""
+    await maybe_notify_due_scheduled_posts_throttled(db)
     series = await _get_series_or_404(db, slug, redirect_suffix=".epub")
     posts = await series_service.get_series_visible_posts(db, series, language=language)
     if not posts:

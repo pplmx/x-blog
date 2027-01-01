@@ -129,6 +129,28 @@ def test_build_recap_message_localizes_and_escapes_topics():
     assert "&lt;Reader&gt;" in html
     assert "&lt;b&gt;Rust&lt;/b&gt;" in html
 
+    with_tz = build_reading_recap_message(
+        from_addr="blog@example.com",
+        to_email="reader@example.com",
+        display_name="Reader",
+        review={
+            "total_posts": 1,
+            "total_reading_minutes": 5,
+            "active_days": 1,
+            "longest_streak": 1,
+            "previous_total_posts": 0,
+            "previous_total_reading_minutes": 0,
+        },
+        base_url="https://blog.example",
+        year=2026,
+        month=1,
+        locale="en",
+        tz_name="Asia/Shanghai",
+    )
+    with_tz_plain = with_tz.get_body(preferencelist=("plain",))
+    assert with_tz_plain is not None
+    assert "month-review?month=2026-01&tz=Asia%2FShanghai" in with_tz_plain.get_content()
+
     anonymous = build_reading_recap_message(
         from_addr="blog@example.com",
         to_email="reader@example.com",

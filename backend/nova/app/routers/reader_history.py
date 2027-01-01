@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import auth
 from app.core.database import get_db
 from app.core.pagination import pagination_dict
-from app.infra.limiter import RATE_LIMIT_WRITE
+from app.infra.limiter import RATE_LIMIT_READ, RATE_LIMIT_WRITE
 from app.routers._routing import reader_limit
 from app.routers.reader_schemas import (
     DayActivity,
@@ -50,7 +50,9 @@ def _parse_timezone(tz: str | None) -> tzinfo | None:
 
 
 @router.get("/me/history", response_model=ReadingHistoryListResponse)
+@reader_limit(f"{RATE_LIMIT_READ}/minute")
 async def list_reading_history(
+    request: Request,  # noqa: ARG001
     current_reader: Annotated[auth.ReaderAccount, Depends(auth.get_current_reader)],
     db: Annotated[AsyncSession, Depends(get_db)],
     page: PageInt = 1,

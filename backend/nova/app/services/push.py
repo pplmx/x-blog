@@ -143,14 +143,20 @@ async def subscribe_reader(
     reader_id: int | None,
     want_new_posts: bool,
     new_post_category_id: int | None,
+    configured_fields: set[str] | None = None,
     ip_key: str,
 ) -> models.PushSubscription:
     _ensure_vapid_configured()
     validate_subscription_keys(p256dh, auth)
+    fields = configured_fields if configured_fields is not None else {"want_new_posts", "new_post_category_id"}
     # A category-scoped new-post follow must reference an existing category:
     # the fan-out matches on the category id, so an unknown id would silently
     # never notify.
-    if new_post_category_id is not None and await admin_service.get_category(db, new_post_category_id) is None:
+    if (
+        new_post_category_id is not None
+        and "new_post_category_id" in fields
+        and await admin_service.get_category(db, new_post_category_id) is None
+    ):
         raise PushError("Unknown new_post_category_id", status_code=422)
 
     existing = await push_repo.get_push_subscription_by_endpoint(db, endpoint)
@@ -161,8 +167,10 @@ async def subscribe_reader(
             p256dh=p256dh,
             auth=auth,
             reader_id=reader_id,
-            want_new_posts=want_new_posts,
-            new_post_category_id=new_post_category_id,
+            want_new_posts=want_new_posts if "want_new_posts" in fields else existing.want_new_posts,
+            new_post_category_id=(
+                new_post_category_id if "new_post_category_id" in fields else existing.new_post_category_id
+            ),
         )
         await db.commit()
         await db.refresh(existing)

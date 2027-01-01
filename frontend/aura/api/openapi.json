@@ -11161,9 +11161,15 @@
             "title": "New Post Category Id"
           },
           "want_new_posts": {
-            "default": false,
-            "title": "Want New Posts",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Want New Posts"
           }
         },
         "required": [

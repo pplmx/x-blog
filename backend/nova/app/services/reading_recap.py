@@ -21,6 +21,7 @@ import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.message import EmailMessage
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -126,6 +127,7 @@ def build_reading_recap_message(
     month: int,
     locale: str = "zh",
     manage_url: str | None = None,
+    tz_name: str | None = None,
 ) -> EmailMessage:
     """Build the localized text + HTML monthly recap email.
 
@@ -137,6 +139,8 @@ def build_reading_recap_message(
     base = base_url.rstrip("/")
     manage = manage_url or f"{base}/notifications"
     review_url = f"{base}/month-review?month={year:04d}-{month:02d}"
+    if tz_name:
+        review_url = f"{review_url}&tz={quote(tz_name, safe='')}"
     label = _month_label(year, month, en)
     name = display_name or ""
     totals = {
@@ -354,6 +358,7 @@ async def send_monthly_reading_recap(
                 year=period.year,
                 month=period.month,
                 locale=acct.locale or "zh",
+                tz_name=str(zone),
             )
             for _pref, acct, review in deliveries
         ]

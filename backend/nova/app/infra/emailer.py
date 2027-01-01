@@ -260,7 +260,7 @@ def _build_message(item: EmailItem, from_addr: str, to_addr: str, base_url: str)
     msg = EmailMessage()
     msg["From"] = from_addr
     msg["To"] = to_addr
-    msg["Subject"] = item.title
+    msg["Subject"] = _header_safe_title(item.title)
     msg.set_content(f"{item.title}\n\n{item.body}\n\n{link}")
     msg.add_alternative(
         f"<p><strong>{html.escape(item.title)}</strong></p>"

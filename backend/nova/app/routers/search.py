@@ -553,6 +553,7 @@ async def search_suggest(
     """
     if not q.strip():
         raise HTTPException(status_code=422, detail="q must be a non-blank search term")
+    await search_service.maybe_notify_due_scheduled_posts(db)
     return {"query": q, "suggestions": await suggest_terms(db, query=q, limit=limit, language=language)}
 
 

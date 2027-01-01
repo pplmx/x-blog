@@ -35,8 +35,9 @@ class PushSubscriptionCreate(BaseModel):
     keys: SubscriptionKeys
     # New-post notification opt-in: want_new_posts enables
     # new-post pushes for this browser; new_post_category_id narrows them to a
-    # single followed category (None = all new posts).
-    want_new_posts: bool = False
+    # single followed category (None = all new posts). Omitting these fields
+    # (e.g. re-stamping a reader binding) preserves recorded preferences.
+    want_new_posts: bool | None = None
     new_post_category_id: IdInt | None = None
 
     @field_validator("endpoint")
@@ -126,8 +127,9 @@ async def subscribe(
             p256dh=data.keys.p256dh,
             auth=data.keys.auth,
             reader_id=reader.id if reader else None,
-            want_new_posts=data.want_new_posts,
+            want_new_posts=bool(data.want_new_posts),
             new_post_category_id=data.new_post_category_id,
+            configured_fields=set(data.model_fields_set),
             ip_key=client_rate_key(request),
         )
     except push_service.PushError as exc:
