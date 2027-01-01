@@ -62,6 +62,24 @@ async def collect_upload_references(db: AsyncSession) -> dict[str, list[tuple[in
     for template_id, name, body in template_rows.all():
         for url in UPLOAD_URL_RE.findall(body or ""):
             refs.setdefault(upload_reference_key(*url), []).append((template_id, f"Template: {name}"))
+    post_revision_rows = await db.execute(
+        select(
+            models.PostRevision.id,
+            models.PostRevision.title,
+            models.PostRevision.content,
+            models.PostRevision.cover_image,
+        )
+    )
+    for revision_id, title, content, cover_image in post_revision_rows.all():
+        joined = " ".join(text for text in (content, cover_image) if text)
+        for url in UPLOAD_URL_RE.findall(joined):
+            refs.setdefault(upload_reference_key(*url), []).append((revision_id, f"Post revision: {title}"))
+    page_revision_rows = await db.execute(
+        select(models.PageRevision.id, models.PageRevision.title, models.PageRevision.content)
+    )
+    for revision_id, title, content in page_revision_rows.all():
+        for url in UPLOAD_URL_RE.findall(content or ""):
+            refs.setdefault(upload_reference_key(*url), []).append((revision_id, f"Page revision: {title}"))
     return refs
 
 
@@ -118,6 +136,17 @@ async def referencing_posts(db: AsyncSession, url: str) -> list[tuple[int, str]]
     template_rows = await db.execute(
         select(models.PostTemplate.id, models.PostTemplate.name).filter(models.PostTemplate.body.contains(probe))
     )
+    post_revision_rows = await db.execute(
+        select(models.PostRevision.id, models.PostRevision.title).filter(
+            or_(
+                models.PostRevision.content.contains(probe),
+                models.PostRevision.cover_image.contains(probe),
+            )
+        )
+    )
+    page_revision_rows = await db.execute(
+        select(models.PageRevision.id, models.PageRevision.title).filter(models.PageRevision.content.contains(probe))
+    )
     return (
         [(post_id, title) for post_id, title in post_rows.all()]
         + [(page_id, title) for page_id, title in page_rows.all()]
@@ -126,6 +155,8 @@ async def referencing_posts(db: AsyncSession, url: str) -> list[tuple[int, str]]
             for comment_id, post_id, nickname in comment_rows.all()
         ]
         + [(template_id, f"Template: {name}") for template_id, name in template_rows.all()]
+        + [(revision_id, f"Post revision: {title}") for revision_id, title in post_revision_rows.all()]
+        + [(revision_id, f"Page revision: {title}") for revision_id, title in page_revision_rows.all()]
     )
 
 
@@ -180,6 +211,36 @@ async def referencing_posts_batch(db: AsyncSession, urls: list[str]) -> dict[str
         for url, probe in probes.items():
             if probe in (body or ""):
                 referenced.setdefault(url, []).append((template_id, f"Template: {name}"))
+    post_revision_conditions = [
+        or_(
+            models.PostRevision.content.contains(probe),
+            models.PostRevision.cover_image.contains(probe),
+        )
+        for probe in probe_values
+    ]
+    post_revision_result = await db.execute(
+        select(
+            models.PostRevision.id,
+            models.PostRevision.title,
+            models.PostRevision.content,
+            models.PostRevision.cover_image,
+        ).where(or_(*post_revision_conditions))
+    )
+    for revision_id, title, content, cover_image in post_revision_result.all():
+        joined = " ".join(text for text in (content, cover_image) if text)
+        for url, probe in probes.items():
+            if probe in joined:
+                referenced.setdefault(url, []).append((revision_id, f"Post revision: {title}"))
+    page_revision_conditions = [models.PageRevision.content.contains(probe) for probe in probe_values]
+    page_revision_result = await db.execute(
+        select(models.PageRevision.id, models.PageRevision.title, models.PageRevision.content).where(
+            or_(*page_revision_conditions)
+        )
+    )
+    for revision_id, title, content in page_revision_result.all():
+        for url, probe in probes.items():
+            if probe in (content or ""):
+                referenced.setdefault(url, []).append((revision_id, f"Page revision: {title}"))
     return referenced
 
 
@@ -212,6 +273,17 @@ async def referenced_upload_urls(db: AsyncSession) -> set[str]:
         if not body:
             continue
         for year, month, filename in UPLOAD_URL_RE.findall(body):
+            referenced.add(upload_reference_key(year, month, filename))
+    post_revision_rows = (await db.execute(select(models.PostRevision.content, models.PostRevision.cover_image))).all()
+    for content, cover_image in post_revision_rows:
+        joined = " ".join(text for text in (content, cover_image) if text)
+        for year, month, filename in UPLOAD_URL_RE.findall(joined):
+            referenced.add(upload_reference_key(year, month, filename))
+    page_revision_rows = (await db.execute(select(models.PageRevision.content))).all()
+    for (content,) in page_revision_rows:
+        if not content:
+            continue
+        for year, month, filename in UPLOAD_URL_RE.findall(content):
             referenced.add(upload_reference_key(year, month, filename))
     return referenced
 

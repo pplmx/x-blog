@@ -1527,26 +1527,12 @@ async def calendar_posts(db: AsyncSession, month: str) -> dict:
             models.Post.created_at < month_end,
         ),
     )
-    draft_window = and_(
-        is_draft,
-        or_(
-            and_(
-                models.Post.publish_at.isnot(None),
-                models.Post.publish_at >= window_start,
-            ),
-            and_(
-                models.Post.created_at.isnot(None),
-                models.Post.created_at >= window_start,
-                models.Post.created_at < month_end,
-            ),
-        ),
-    )
     posts = (
         (
             await db.execute(
                 select(models.Post)
                 .options(*POST_EAGER_CATEGORY, *POST_CONTENT_DEFERRED)
-                .where(or_(published_or_scheduled_window, draft_window))
+                .where(or_(published_or_scheduled_window, is_draft))
             )
         )
         .scalars()

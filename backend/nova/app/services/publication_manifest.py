@@ -354,6 +354,7 @@ async def get_manifest_status(db: AsyncSession, post_id: int) -> dict[str, Any]:
                 "series_order",
                 "tags",
                 "published_at",
+                "url",
             ):
                 if publication.get(field) != latest_publication.get(field):
                     changed_fields.append(field)

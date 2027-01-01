@@ -6,6 +6,7 @@ import base64
 import hashlib
 import json
 import os
+import time
 
 import cbor2
 import pyotp
@@ -467,6 +468,7 @@ async def test_totp_and_passkey_can_coexist_and_disabling_totp_keeps_passkey_gat
         json={"current_password": PASSWORD, "code": pyotp.TOTP(secret).now()},
     )
     assert enabled.status_code == 200
+    recovery_codes = enabled.json()["recovery_codes"]
     authenticator = VirtualAuthenticator()
     # TOTP-enabled readers must include the second factor in passkey step-up.
     without_code = await client.post(
@@ -482,9 +484,10 @@ async def test_totp_and_passkey_can_coexist_and_disabling_totp_keeps_passkey_gat
     assert first_step["totp_available"] is True
     assert first_step["passkey_available"] is True
     # TOTP code still works.
+    next_step_code = pyotp.TOTP(secret).at((int(time.time() // 30) + 1) * 30)
     totp_login = await client.post(
         LOGIN_2FA,
-        json={"mfa_token": first_step["mfa_token"], "code": pyotp.TOTP(secret).now()},
+        json={"mfa_token": first_step["mfa_token"], "code": next_step_code},
     )
     assert totp_login.status_code == 200
     assert totp_login.json()["access_token"]
@@ -496,7 +499,7 @@ async def test_totp_and_passkey_can_coexist_and_disabling_totp_keeps_passkey_gat
     disabled = await client.post(
         "/api/reader/me/2fa/disable",
         headers=_auth(token),
-        json={"current_password": PASSWORD, "code": pyotp.TOTP(secret).now()},
+        json={"current_password": PASSWORD, "code": recovery_codes[0]},
     )
     assert disabled.status_code == 200
     after = await _password_login(client, "pk-coexist@example.com")

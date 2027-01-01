@@ -38,9 +38,9 @@ async def complete_second_factor_login(
     account: TwoFactorAccount,
     code: str,
     *,
-    consume_totp_step: bool = False,
+    consume_totp_step: bool = True,
 ) -> bool:
-    """Verify a login TOTP/recovery code, consuming the TOTP step on login."""
+    """Verify a TOTP/recovery code, consuming the TOTP step unless explicitly disabled."""
     if consume_totp_step and account.two_factor_secret:
         step = auth.verify_totp_step(account.two_factor_secret, code)
         if step is not None:
@@ -106,7 +106,7 @@ async def setup_totp[T: TwoFactorAccount](
                 model.id == account.id,
                 func.coalesce(model.two_factor_enabled, False).is_(False),
             )
-            .values(two_factor_secret=secret)
+            .values(two_factor_secret=secret, last_totp_step=None)
             .execution_options(synchronize_session=False)
         ),
     )
@@ -154,7 +154,11 @@ async def enable_totp[T: TwoFactorAccount](
                 func.coalesce(model.two_factor_enabled, False).is_(False),
                 model.two_factor_secret == expected_secret,
             )
-            .values(two_factor_enabled=True, two_factor_recovery_hashes=hashed)
+            .values(
+                two_factor_enabled=True,
+                two_factor_recovery_hashes=hashed,
+                last_totp_step=None,
+            )
             .execution_options(synchronize_session=False)
         ),
     )
@@ -183,6 +187,7 @@ async def disable_totp[T: TwoFactorAccount](
     account.two_factor_enabled = False
     account.two_factor_secret = None
     account.two_factor_recovery_hashes = None
+    account.last_totp_step = None
     await db.commit()
     return account
 
@@ -202,9 +207,13 @@ async def regenerate_recovery_codes_totp[T: TwoFactorAccount](
         raise ValueError("Two-factor authentication is not enabled")
     expected_secret = account.two_factor_secret
     expected_hashes = account.two_factor_recovery_hashes or ""
-    valid, _remaining = auth.verify_second_factor(expected_secret, account.two_factor_recovery_hashes, code)
-    if not valid:
-        raise ValueError("Invalid authentication code")
+    if auth.verify_totp_step(expected_secret, code) is not None:
+        if not await complete_second_factor_login(db, model, account, code, consume_totp_step=True):
+            raise ValueError("Invalid authentication code")
+    else:
+        valid, _remaining = auth.verify_second_factor(expected_secret, account.two_factor_recovery_hashes, code)
+        if not valid:
+            raise ValueError("Invalid authentication code")
     recovery_codes, hashed = auth.generate_recovery_codes()
     replaced = cast(
         CursorResult[Any],

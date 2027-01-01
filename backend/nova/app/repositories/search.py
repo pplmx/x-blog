@@ -472,7 +472,7 @@ async def search_authors(
     items = list(
         (
             await db.execute(
-                base.order_by(auth.User.display_name.asc(), auth.User.id.asc()).offset(offset).limit(limit)
+                base.order_by(auth.User.created_at.desc(), auth.User.id.desc()).offset(offset).limit(limit)
             )
         ).scalars()
     )

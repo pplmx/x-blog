@@ -202,23 +202,17 @@ class _LinkResolver:
         self,
         *,
         posts_by_slug: dict[str, tuple[int, bool]],
-        posts_by_id: dict[int, bool],
         pages_by_slug: dict[str, tuple[int, bool]],
         series_by_slug: dict[str, int],
         redirect_map: dict[tuple[str, str], models.SlugRedirect],
     ) -> None:
         self.posts_by_slug = posts_by_slug
-        self.posts_by_id = posts_by_id
         self.pages_by_slug = pages_by_slug
         self.series_by_slug = series_by_slug
         self.redirect_map = redirect_map
 
     def _lookup_entity(self, kind: str, segment: str) -> tuple[int, bool] | None:
         if kind == "post":
-            if len(segment) <= 15 and segment.isdigit() and segment.isascii():
-                post_id = int(segment)
-                if post_id in self.posts_by_id:
-                    return post_id, self.posts_by_id[post_id]
             return self.posts_by_slug.get(segment)
         if kind == "page":
             return self.pages_by_slug.get(segment)
@@ -228,12 +222,6 @@ class _LinkResolver:
         return None
 
     def resolve(self, kind: Literal["post", "page", "series"], segment: str) -> Literal["ok", "missing", "unpublished"]:
-        # A numeric post segment is tried as an id first, then falls back to a
-        # slug lookup — matching routers/posts.py's public resolution order.
-        if kind == "post" and len(segment) <= 15 and segment.isdigit() and segment.isascii():
-            post_id = int(segment)
-            if post_id in self.posts_by_id:
-                return "ok" if self.posts_by_id[post_id] else "unpublished"
         direct = self._lookup_entity(kind, segment)
         if direct is not None:
             _, visible = direct
@@ -300,11 +288,9 @@ async def scan_content_health(
     )
 
     posts_by_slug: dict[str, tuple[int, bool]] = {}
-    posts_by_id: dict[int, bool] = {}
     for post_id, _title, slug, _content, _cover, published, publish_at, _updated, _created in post_rows:
         visible = _visible_post(published, publish_at, current)
         posts_by_slug[slug] = (post_id, visible)
-        posts_by_id[post_id] = visible
     pages_by_slug: dict[str, tuple[int, bool]] = {
         slug: (page_id, bool(published)) for page_id, _title, slug, _content, published, _updated, _created in page_rows
     }
@@ -329,7 +315,6 @@ async def scan_content_health(
 
     resolver = _LinkResolver(
         posts_by_slug=posts_by_slug,
-        posts_by_id=posts_by_id,
         pages_by_slug=pages_by_slug,
         series_by_slug=series_by_slug,
         redirect_map=redirect_map,
@@ -405,6 +390,14 @@ async def scan_content_health(
     for (body,) in template_rows:
         if body:
             referenced_urls.update(_uploaded_urls(body))
+
+    post_revision_rows = (await db.execute(select(models.PostRevision.content, models.PostRevision.cover_image))).all()
+    for content, cover_image in post_revision_rows:
+        referenced_urls.update(_uploaded_urls(content, cover_image))
+    page_revision_rows = (await db.execute(select(models.PageRevision.content))).all()
+    for (content,) in page_revision_rows:
+        if content:
+            referenced_urls.update(_uploaded_urls(content))
 
     missing_urls = await run_in_threadpool(_missing_upload_urls, referenced_urls, uploads_root)
     for source, urls in source_media_urls:

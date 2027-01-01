@@ -42,6 +42,7 @@ _PUBLIC_COMMENT_READER_COLUMNS = (
     auth.ReaderAccount.id,
     auth.ReaderAccount.display_name,
     auth.ReaderAccount.avatar_url,
+    auth.ReaderAccount.is_active,
 )
 _COMMENT_POST_BRIEF_COLUMNS = (
     models.Post.id,
@@ -336,6 +337,8 @@ async def delete_guest_comment(db: AsyncSession, token: str) -> bool:
         .where(models.Comment.parent_id == comment.id)
         .values({models.Comment.parent_id: target_parent})
     )
+    await db.execute(delete(models.CommentLike).where(models.CommentLike.comment_id == comment.id))
+    await db.execute(delete(models.CommentFlag).where(models.CommentFlag.comment_id == comment.id))
     await db.delete(comment)
     try:
         await db.commit()
@@ -485,6 +488,8 @@ async def delete_reader_comment(db: AsyncSession, comment_id: int, reader_id: in
         .where(models.Comment.parent_id == comment_id)
         .values({models.Comment.parent_id: target_parent})
     )
+    await db.execute(delete(models.CommentLike).where(models.CommentLike.comment_id == comment_id))
+    await db.execute(delete(models.CommentFlag).where(models.CommentFlag.comment_id == comment_id))
     await db.delete(comment)
     try:
         await db.commit()
@@ -655,6 +660,8 @@ async def delete_comment_reparent(db: AsyncSession, comment_id: int) -> bool:
             .where(models.Comment.parent_id == comment_id)
             .values({models.Comment.parent_id: eff_parent})
         )
+    await db.execute(delete(models.CommentLike).where(models.CommentLike.comment_id == comment_id))
+    await db.execute(delete(models.CommentFlag).where(models.CommentFlag.comment_id == comment_id))
     await db.delete(comment)
     try:
         await db.commit()

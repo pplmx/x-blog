@@ -215,8 +215,10 @@ async def subscribe_reader(
             p256dh=p256dh,
             auth=auth,
             reader_id=reader_id,
-            want_new_posts=want_new_posts,
-            new_post_category_id=new_post_category_id,
+            want_new_posts=want_new_posts if "want_new_posts" in fields else existing.want_new_posts,
+            new_post_category_id=(
+                new_post_category_id if "new_post_category_id" in fields else existing.new_post_category_id
+            ),
         )
         await db.commit()
         await db.refresh(existing)

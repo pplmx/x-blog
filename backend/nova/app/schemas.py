@@ -1699,12 +1699,16 @@ def comment_reader_profile(reader) -> CommentReaderProfile | None:
     if reader is None:
         return None
     if isinstance(reader, dict):
+        if reader.get("is_active") is False:
+            return None
         id_: int | None = reader.get("id") if isinstance(reader.get("id"), int) else None
         display_name = reader.get("display_name")
         avatar_url = reader.get("avatar_url")
         if id_ is None:
             return None
         return CommentReaderProfile(id=id_, display_name=display_name, avatar_url=avatar_url)
+    if getattr(reader, "is_active", True) is False:
+        return None
     return CommentReaderProfile(id=reader.id, display_name=reader.display_name, avatar_url=reader.avatar_url)
 
 

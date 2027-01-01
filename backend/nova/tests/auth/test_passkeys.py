@@ -443,6 +443,7 @@ async def test_two_factor_enabled_admin_requires_live_code_for_passkey_step_up(c
         json={"current_password": "testpass123", "code": pyotp.TOTP(setup["secret"]).now()},
     )
     assert enabled.status_code == 200, enabled.text
+    recovery_codes = enabled.json()["recovery_codes"]
 
     missing_code = await client.post(REGISTER_OPTIONS, headers=auth_headers, json={"current_password": "testpass123"})
     assert missing_code.status_code == 401
@@ -478,7 +479,7 @@ async def test_two_factor_enabled_admin_requires_live_code_for_passkey_step_up(c
         client,
         auth_headers,
         registered.json()["id"],
-        code=pyotp.TOTP(setup["secret"]).now(),
+        code=recovery_codes[0],
     )
     assert deleted.status_code == 204
 

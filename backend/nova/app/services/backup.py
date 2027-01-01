@@ -529,6 +529,7 @@ def _validate_series_entries(raw_entries: object) -> None:
 
 def _validate_comment_entries(comments: list, post_index: int) -> None:
     parent_map: dict[int, int] = {}
+    seen_import_keys: set[str] = set()
     for cindex, comment in enumerate(comments):
         context = f"posts[{post_index}].comments[{cindex}]"
         if not isinstance(comment, dict):
@@ -545,6 +546,10 @@ def _validate_comment_entries(comments: list, post_index: int) -> None:
             _checked_snapshot_text(comment.get("ip_address"), f"{context}.ip_address", max_len=50)
         if comment.get("import_key") is not None:
             _checked_snapshot_text(comment.get("import_key"), f"{context}.import_key", max_len=100)
+            import_key = comment.get("import_key")
+            if import_key in seen_import_keys:
+                raise ValueError(f"{context}.import_key duplicates another comment in the post")
+            seen_import_keys.add(str(import_key))
         if comment.get("is_approved") is not None and not isinstance(comment.get("is_approved"), bool):
             raise ValueError(f"{context}.is_approved must be a boolean")
         if comment.get("is_featured") is not None and not isinstance(comment.get("is_featured"), bool):
@@ -1104,6 +1109,37 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
     ):
         comments = sorted(post.comments, key=lambda c: (c.created_at or datetime.min, c.id))
         ordinal_by_id = {c.id: i for i, c in enumerate(comments)}
+        used_comment_keys: set[str] = set()
+        comment_entries: list[dict[str, object]] = []
+        for i, c in enumerate(comments):
+            key = c.import_key or f"{post.slug}#{i}"
+            if key in used_comment_keys:
+                suffix = 2
+                while f"{key}-{suffix}" in used_comment_keys:
+                    suffix += 1
+                key = f"{key}-{suffix}"
+            used_comment_keys.add(key)
+            comment_entries.append(
+                {
+                    # Preserve the stored restore key: after a restore and a
+                    # later post-slug rename, regenerating "{slug}#{i}" would
+                    # no longer match the existing comments and a second
+                    # restore would duplicate them.
+                    "import_key": key,
+                    "nickname": c.nickname,
+                    "email": c.email,
+                    "content": c.content,
+                    "quote": c.quote,
+                    "ip_address": c.ip_address,
+                    "is_approved": bool(c.is_approved),
+                    "is_featured": bool(c.is_featured),
+                    "is_author_reply": bool(c.is_author_reply),
+                    "reviewed_at": _iso(c.reviewed_at),
+                    "created_at": _iso(c.created_at),
+                    "parent_ordinal": (ordinal_by_id.get(c.parent_id) if c.parent_id is not None else None),
+                    "reader": c.reader_id is not None,
+                }
+            )
         posts_out.append(
             {
                 "slug": post.slug,
@@ -1126,28 +1162,7 @@ async def build_backup_snapshot(db: AsyncSession) -> dict:
                 "tags": [t.name for t in sorted(post.tags, key=lambda t: t.name)],
                 "series": post.series.slug if post.series else None,
                 "series_order": post.series_order,
-                "comments": [
-                    {
-                        # Preserve the stored restore key: after a restore and a
-                        # later post-slug rename, regenerating "{slug}#{i}" would
-                        # no longer match the existing comments and a second
-                        # restore would duplicate them.
-                        "import_key": c.import_key or f"{post.slug}#{i}",
-                        "nickname": c.nickname,
-                        "email": c.email,
-                        "content": c.content,
-                        "quote": c.quote,
-                        "ip_address": c.ip_address,
-                        "is_approved": bool(c.is_approved),
-                        "is_featured": bool(c.is_featured),
-                        "is_author_reply": bool(c.is_author_reply),
-                        "reviewed_at": _iso(c.reviewed_at),
-                        "created_at": _iso(c.created_at),
-                        "parent_ordinal": (ordinal_by_id.get(c.parent_id) if c.parent_id is not None else None),
-                        "reader": c.reader_id is not None,
-                    }
-                    for i, c in enumerate(comments)
-                ],
+                "comments": comment_entries,
             }
         )
     webmentions_out = [
@@ -2386,12 +2401,9 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
             new_by_ordinal: dict[int, models.Comment] = {}
             metas = item.get("comments") or []
             matched = _match_snapshot_comments(existing_comments.get(post.id, []), metas)
-            created_by_key: dict[str, models.Comment] = {}
             for ordinal, cmeta in enumerate(metas):
                 key = cmeta.get("import_key")
                 existing = matched.get(ordinal)
-                if existing is None and key is not None:
-                    existing = created_by_key.get(key)
                 if existing is not None:
                     if existing.import_key is None and isinstance(key, str):
                         existing.import_key = key
@@ -2415,8 +2427,6 @@ async def restore_backup(db: AsyncSession, payload: dict) -> dict:
                 )
                 db.add(comment)
                 new_by_ordinal[ordinal] = comment
-                if key is not None:
-                    created_by_key[key] = comment
             await db.flush()  # comment ids for parent re-wiring
             for ordinal, cmeta in enumerate(metas):
                 parent_ordinal = cmeta.get("parent_ordinal")

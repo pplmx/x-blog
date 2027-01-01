@@ -174,11 +174,13 @@ class TestBrokenInternalLinks:
         assert response.status_code == 200
         data = response.json()
         broken = data["broken_links"]
-        assert data["summary"]["broken_links"] == len(broken) == 8
+        assert data["summary"]["broken_links"] == len(broken) == 9
         by_target = {item["target"]: item for item in broken if item["source_kind"] == "post"}
         assert by_target["/posts/missing-post"]["reason"] == "missing"
         assert by_target["/posts/draft-post"]["reason"] == "unpublished"
-        assert by_target[f"/posts/{draft_post.id}"]["reason"] == "unpublished"
+        # Public post URLs are slug-only; numeric ids are not valid targets.
+        assert by_target[f"/posts/{live_post.id}"]["reason"] == "missing"
+        assert by_target[f"/posts/{draft_post.id}"]["reason"] == "missing"
         assert by_target["/pages/missing-page"]["reason"] == "missing"
         assert by_target["/pages/hidden-page"]["reason"] == "unpublished"
         assert by_target["/series/missing-series"]["reason"] == "missing"
