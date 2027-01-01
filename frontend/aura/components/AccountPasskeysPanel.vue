@@ -26,8 +26,19 @@ const props = withDefaults(
 		noteKey?: string;
 		keyPrefix?: string;
 		load?: () => Promise<PasskeyItem[]>;
-		register?: (name: string, password: string, code?: string) => Promise<unknown>;
-		remove?: (id: number, password: string, code?: string) => Promise<unknown>;
+		register?: (
+			name: string,
+			password: string,
+			code?: string,
+			stepUpToken?: string,
+		) => Promise<unknown>;
+		remove?: (
+			id: number,
+			password: string,
+			code?: string,
+			stepUpToken?: string,
+		) => Promise<unknown>;
+		stepUp?: () => Promise<string>;
 		supported?: () => boolean;
 		handleError?: (err: unknown) => boolean;
 	}>(),
@@ -97,8 +108,17 @@ function currentCode(): string | undefined {
 	return props.requireCode ? passkeyCode.value.trim() : undefined;
 }
 
-function needsReaderPasskeyStepUp(): boolean {
-	return !props.register && !props.remove && !props.requireCode && passkeys.value.length > 0;
+function needsPasskeyStepUp(): boolean {
+	return (
+		!props.requireCode &&
+		passkeys.value.length > 0 &&
+		(props.stepUp !== undefined || (!props.register && !props.remove))
+	);
+}
+
+async function acquireStepUpToken(): Promise<string | undefined> {
+	if (!needsPasskeyStepUp()) return undefined;
+	return props.stepUp ? await props.stepUp() : await stepUpReaderPasskey();
 }
 
 async function handleRegisterPasskey() {
@@ -114,9 +134,11 @@ async function handleRegisterPasskey() {
 	passkeyError.value = null;
 	passkeyNotice.value = null;
 	try {
-		const stepUpToken = needsReaderPasskeyStepUp() ? await stepUpReaderPasskey() : undefined;
-		if (props.register) await props.register(name, password, code);
-		else if (stepUpToken) await registerReaderPasskey(name, password, undefined, stepUpToken);
+		const stepUpToken = await acquireStepUpToken();
+		if (props.register) {
+			if (stepUpToken) await props.register(name, password, code, stepUpToken);
+			else await props.register(name, password, code);
+		} else if (stepUpToken) await registerReaderPasskey(name, password, undefined, stepUpToken);
 		else if (code) await registerReaderPasskey(name, password, code);
 		else await registerReaderPasskey(name, password);
 		passkeyName.value = "";
@@ -158,9 +180,11 @@ async function handleDeletePasskey(passkey: PasskeyItem) {
 	passkeyError.value = null;
 	passkeyNotice.value = null;
 	try {
-		const stepUpToken = needsReaderPasskeyStepUp() ? await stepUpReaderPasskey() : undefined;
-		if (props.remove) await props.remove(passkey.id, password, code);
-		else if (stepUpToken) await deleteReaderPasskey(passkey.id, password, undefined, stepUpToken);
+		const stepUpToken = await acquireStepUpToken();
+		if (props.remove) {
+			if (stepUpToken) await props.remove(passkey.id, password, code, stepUpToken);
+			else await props.remove(passkey.id, password, code);
+		} else if (stepUpToken) await deleteReaderPasskey(passkey.id, password, undefined, stepUpToken);
 		else if (code) await deleteReaderPasskey(passkey.id, password, code);
 		else await deleteReaderPasskey(passkey.id, password);
 		passkeyPassword.value = "";

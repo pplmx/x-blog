@@ -474,6 +474,18 @@ async def delete_my_account(
     """
     if not await auth.verify_password_async(payload.password, current_reader.password):
         raise HTTPException(status_code=401, detail="Incorrect current password")
+    if current_reader.two_factor_enabled:
+        if not payload.code or not await two_factor_service.complete_second_factor_login(
+            db,
+            auth.ReaderAccount,
+            current_reader,
+            payload.code,
+        ):
+            raise HTTPException(status_code=401, detail="Invalid authentication code")
+    elif await passkey_service.reader_has_credentials(db, current_reader.id) and not (
+        payload.step_up_token and auth.verify_reader_step_up_token(payload.step_up_token, current_reader)
+    ):
+        raise HTTPException(status_code=401, detail="Passkey verification required")
     # Grab the avatar URL before the row dies (the repository commits the
     # DELETE, after which a lazy refresh of the account object would throw).
     avatar_url = current_reader.avatar_url

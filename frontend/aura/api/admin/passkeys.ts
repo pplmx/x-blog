@@ -28,9 +28,13 @@ export function verifyAdminPasskeyLogin(
 export function beginAdminPasskeyRegistration(
 	currentPassword: string,
 	code?: string,
+	stepUpToken?: string,
 ): Promise<PasskeyOptionsResponse> {
-	const body: { current_password: string; code?: string } = { current_password: currentPassword };
+	const body: { current_password: string; code?: string; step_up_token?: string } = {
+		current_password: currentPassword,
+	};
 	if (code?.trim()) body.code = code.trim();
+	if (stepUpToken) body.step_up_token = stepUpToken;
 	return command<PasskeyOptionsResponse>("/api/admin/passkeys/register/options", {
 		method: "POST",
 		headers: adminJsonHeaders(),
@@ -61,12 +65,34 @@ export function deleteAdminPasskey(
 	id: number,
 	currentPassword: string,
 	code?: string,
+	stepUpToken?: string,
 ): Promise<void> {
-	const body: { current_password: string; code?: string } = { current_password: currentPassword };
+	const body: { current_password: string; code?: string; step_up_token?: string } = {
+		current_password: currentPassword,
+	};
 	if (code?.trim()) body.code = code.trim();
+	if (stepUpToken) body.step_up_token = stepUpToken;
 	return command<void>(`/api/admin/passkeys/${id}`, {
 		method: "DELETE",
 		headers: adminJsonHeaders(),
 		body,
+	});
+}
+
+export function beginAdminPasskeyStepUp(): Promise<PasskeyOptionsResponse> {
+	return command<PasskeyOptionsResponse>("/api/admin/passkeys/step-up/options", {
+		method: "POST",
+		headers: adminJsonHeaders(),
+	});
+}
+
+export function verifyAdminPasskeyStepUp(
+	challengeId: string,
+	credential: Record<string, unknown>,
+): Promise<{ step_up_token: string }> {
+	return command<{ step_up_token: string }>("/api/admin/passkeys/step-up/verify", {
+		method: "POST",
+		headers: adminJsonHeaders(),
+		body: { challenge_id: challengeId, credential },
 	});
 }

@@ -717,6 +717,19 @@
             "minLength": 1,
             "title": "Current Password",
             "type": "string"
+          },
+          "step_up_token": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Up Token"
           }
         },
         "required": [
@@ -726,7 +739,7 @@
         "type": "object"
       },
       "AdminPasskeyRegistrationOptionsRequest": {
-        "description": "Step-up proof required before minting a passkey enrollment challenge.\n\nPassword is always required. If the admin has TOTP enabled, ``code`` must\nalso carry a live TOTP or single-use recovery code (consumed atomically).",
+        "description": "Step-up proof required before minting a passkey enrollment challenge.\n\nPassword is always required. If the admin has TOTP enabled, ``code`` must\nalso carry a live TOTP or single-use recovery code (consumed atomically).\nPasskey-only admins must instead present a short-lived step-up token.",
         "properties": {
           "code": {
             "anyOf": [
@@ -746,12 +759,59 @@
             "minLength": 1,
             "title": "Current Password",
             "type": "string"
+          },
+          "step_up_token": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Up Token"
           }
         },
         "required": [
           "current_password"
         ],
         "title": "AdminPasskeyRegistrationOptionsRequest",
+        "type": "object"
+      },
+      "AdminPasskeyStepUpResponse": {
+        "properties": {
+          "step_up_token": {
+            "title": "Step Up Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step_up_token"
+        ],
+        "title": "AdminPasskeyStepUpResponse",
+        "type": "object"
+      },
+      "AdminPasskeyStepUpVerify": {
+        "properties": {
+          "challenge_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Challenge Id",
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": true,
+            "title": "Credential",
+            "type": "object"
+          }
+        },
+        "required": [
+          "challenge_id",
+          "credential"
+        ],
+        "title": "AdminPasskeyStepUpVerify",
         "type": "object"
       },
       "AdminPostBatchStatusResponse": {
@@ -5054,6 +5114,15 @@
             "title": "Account",
             "type": "object"
           },
+          "blocks": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
           "bookmarks": {
             "default": [],
             "items": {
@@ -5061,6 +5130,15 @@
               "type": "object"
             },
             "title": "Bookmarks",
+            "type": "array"
+          },
+          "comment_subscriptions": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Comment Subscriptions",
             "type": "array"
           },
           "comments": {
@@ -5088,6 +5166,15 @@
             "default": {},
             "title": "Follows",
             "type": "object"
+          },
+          "highlights": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Highlights",
+            "type": "array"
           },
           "history": {
             "default": [],
@@ -11028,9 +11115,35 @@
       "ReaderAccountDelete": {
         "description": "Body for reader self-service account deletion.",
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "minLength": 6,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "password": {
             "title": "Password",
             "type": "string"
+          },
+          "step_up_token": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Step Up Token"
           }
         },
         "required": [
@@ -19211,6 +19324,78 @@
           }
         ],
         "summary": "Register Verify",
+        "tags": [
+          "admin-passkeys"
+        ]
+      }
+    },
+    "/api/admin/passkeys/step-up/options": {
+      "post": {
+        "operationId": "step_up_options_api_admin_passkeys_step_up_options_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PasskeyChallengeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Step Up Options",
+        "tags": [
+          "admin-passkeys"
+        ]
+      }
+    },
+    "/api/admin/passkeys/step-up/verify": {
+      "post": {
+        "operationId": "step_up_verify_api_admin_passkeys_step_up_verify_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminPasskeyStepUpVerify"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPasskeyStepUpResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Step Up Verify",
         "tags": [
           "admin-passkeys"
         ]

@@ -284,6 +284,33 @@ async def test_reader_registers_lists_and_deletes_passkey_with_password_proof(cl
     assert len((await client.get(LIST, headers=_auth(token))).json()) == 1
 
 
+async def test_passkey_only_account_deletion_requires_step_up(client):
+    token, _ = await _register_reader(client, "pk-delete-account@example.com")
+    authenticator = VirtualAuthenticator()
+    await _register_passkey(client, token, authenticator)
+
+    blocked = await client.request(
+        "DELETE",
+        "/api/reader/me/account",
+        headers=_auth(token),
+        json={"password": PASSWORD},
+    )
+    assert blocked.status_code == 401
+    assert blocked.json()["error"]["message"] == "Passkey verification required"
+    assert (
+        await client.post("/api/reader/login", json={"email": "pk-delete-account@example.com", "password": PASSWORD})
+    ).status_code == 200
+
+    step_up = await _step_up_token(client, token, authenticator)
+    deleted = await client.request(
+        "DELETE",
+        "/api/reader/me/account",
+        headers=_auth(token),
+        json={"password": PASSWORD, "step_up_token": step_up},
+    )
+    assert deleted.status_code == 204, deleted.text
+
+
 async def test_step_up_requires_a_registered_passkey_and_single_use_challenge(client):
     token, _ = await _register_reader(client, "pk-steup@example.com")
     no_passkey = await client.post(STEP_UP_OPTIONS, headers=_auth(token))
@@ -500,12 +527,14 @@ async def test_deleting_last_passkey_restores_single_step_login_and_account_dele
     assert after_delete["access_token"]
 
     # Re-add one, delete the whole account, and verify rows are purged.
-    await _register_passkey(client, token, VirtualAuthenticator(), name="Temp key")
+    temp_authenticator = VirtualAuthenticator()
+    await _register_passkey(client, token, temp_authenticator, name="Temp key")
+    step_up = await _step_up_token(client, token, temp_authenticator)
     removed = await client.request(
         "DELETE",
         "/api/reader/me/account",
         headers=_auth(token),
-        json={"password": PASSWORD},
+        json={"password": PASSWORD, "step_up_token": step_up},
     )
     assert removed.status_code == 204
     assert (

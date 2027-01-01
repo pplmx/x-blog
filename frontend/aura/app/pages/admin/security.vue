@@ -9,7 +9,7 @@ import { deleteAdminPasskey, getAdminPasskeys } from "~~/api/admin/passkeys";
 import { useCurrentAdmin } from "~~/api/admin/users";
 import AccountPasskeysPanel from "~~/components/AccountPasskeysPanel.vue";
 import AccountTwoFactorPanel from "~~/components/AccountTwoFactorPanel.vue";
-import { registerAdminPasskey } from "~~/composables/usePasskeys";
+import { registerAdminPasskey, stepUpAdminPasskey } from "~~/composables/usePasskeys";
 import { useAdminTitle } from "~~/composables/useSeo";
 
 definePageMeta({ layout: "admin" });
@@ -31,12 +31,16 @@ async function disableTwoFactor(password: string, code: string) {
 	await refresh();
 }
 
-function registerPasskey(name: string, password: string, code?: string) {
-	return registerAdminPasskey(name, password, code);
+function registerPasskey(name: string, password: string, code?: string, stepUpToken?: string) {
+	return stepUpToken
+		? registerAdminPasskey(name, password, code, stepUpToken)
+		: registerAdminPasskey(name, password, code);
 }
 
-function removePasskey(id: number, password: string, code?: string) {
-	return deleteAdminPasskey(id, password, code);
+function removePasskey(id: number, password: string, code?: string, stepUpToken?: string) {
+	return stepUpToken
+		? deleteAdminPasskey(id, password, code, stepUpToken)
+		: deleteAdminPasskey(id, password, code);
 }
 </script>
 
@@ -69,6 +73,7 @@ function removePasskey(id: number, password: string, code?: string) {
 			:load="getAdminPasskeys"
 			:register="registerPasskey"
 			:remove="removePasskey"
+			:step-up="stepUpAdminPasskey"
 			:handle-error="() => false"
 		/>
 	</div>

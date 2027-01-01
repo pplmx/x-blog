@@ -13,6 +13,7 @@ const {
 	mockGetPasskeys,
 	mockDeletePasskey,
 	mockRegisterPasskey,
+	mockStepUpAdminPasskey,
 	mockPasskeysSupported,
 	mockIsPasskeyCancellation,
 	state,
@@ -25,6 +26,7 @@ const {
 	mockGetPasskeys: vi.fn(),
 	mockDeletePasskey: vi.fn(),
 	mockRegisterPasskey: vi.fn(),
+	mockStepUpAdminPasskey: vi.fn(),
 	mockPasskeysSupported: vi.fn(),
 	mockIsPasskeyCancellation: vi.fn(),
 	state: { enabled: false },
@@ -43,6 +45,7 @@ vi.mock("~~/api/admin/passkeys", () => ({
 vi.mock("~~/composables/usePasskeys", () => ({
 	passkeysSupported: mockPasskeysSupported,
 	registerAdminPasskey: mockRegisterPasskey,
+	stepUpAdminPasskey: mockStepUpAdminPasskey,
 	isPasskeyCancellation: mockIsPasskeyCancellation,
 }));
 vi.mock("~~/api/admin/users", () => ({
@@ -132,6 +135,7 @@ describe("admin security page", () => {
 			])
 			.mockResolvedValueOnce([]);
 		mockDeletePasskey.mockResolvedValue(undefined);
+		mockStepUpAdminPasskey.mockResolvedValue("admin-step-up-token");
 		const confirmMock = vi.fn().mockReturnValue(true);
 		Object.defineProperty(window, "confirm", { value: confirmMock, configurable: true });
 		const wrapper = mount(SecurityPage, { global: { stubs } });
@@ -141,7 +145,13 @@ describe("admin security page", () => {
 		const remove = wrapper.findAll("button").find((button) => button.text() === "移除");
 		await remove!.trigger("click");
 		await flushPromises();
-		expect(mockDeletePasskey).toHaveBeenCalledWith(7, "testpass123", undefined);
+		expect(mockStepUpAdminPasskey).toHaveBeenCalledTimes(1);
+		expect(mockDeletePasskey).toHaveBeenCalledWith(
+			7,
+			"testpass123",
+			undefined,
+			"admin-step-up-token",
+		);
 		expect(mockGetPasskeys).toHaveBeenCalledTimes(2);
 		expect(confirmMock).toHaveBeenCalled();
 		Reflect.deleteProperty(window, "confirm");

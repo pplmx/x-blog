@@ -53,15 +53,27 @@ class AdminPasskeyRegistrationOptionsRequest(BaseModel):
 
     Password is always required. If the admin has TOTP enabled, ``code`` must
     also carry a live TOTP or single-use recovery code (consumed atomically).
+    Passkey-only admins must instead present a short-lived step-up token.
     """
 
     current_password: str = Field(min_length=1, max_length=72)
     code: Annotated[NonNulStr, Field(min_length=6, max_length=64)] | None = None
+    step_up_token: Annotated[NonNulStr, Field(min_length=1, max_length=2048)] | None = None
 
 
 class AdminPasskeyDeleteRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=72)
     code: Annotated[NonNulStr, Field(min_length=6, max_length=64)] | None = None
+    step_up_token: Annotated[NonNulStr, Field(min_length=1, max_length=2048)] | None = None
+
+
+class AdminPasskeyStepUpVerify(BaseModel):
+    challenge_id: Annotated[NonNulStr, Field(min_length=1, max_length=128)]
+    credential: dict[str, Any]
+
+
+class AdminPasskeyStepUpResponse(BaseModel):
+    step_up_token: str
 
 
 class PasskeyRegistrationVerify(BaseModel):
@@ -99,12 +111,14 @@ async def _require_admin_step_up(
     current_user: auth.User,
     current_password: str,
     code: str | None,
+    step_up_token: str | None = None,
 ) -> None:
     """Require fresh credential proof for persistent passkey management.
 
     A stolen admin JWT alone must not be able to enroll a passkey that survives
     password rotation. Password is always required; TOTP-enabled admins must
-    also present a valid second-factor/recovery code.
+    also present a valid second-factor/recovery code, while passkey-only admins
+    must present a fresh passkey step-up token when credentials already exist.
     """
     if not await auth.verify_password_async(current_password, current_user.password):
         raise HTTPException(
@@ -112,12 +126,20 @@ async def _require_admin_step_up(
             detail="Incorrect current password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    if current_user.two_factor_enabled and (
-        not code or not await two_factor_service.complete_second_factor_login(db, auth.User, current_user, code)
+    if current_user.two_factor_enabled:
+        if not code or not await two_factor_service.complete_second_factor_login(db, auth.User, current_user, code):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid authentication code",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return
+    if await passkey_service.admin_has_credentials(db, current_user.id) and not (
+        step_up_token and auth.verify_admin_step_up_token(step_up_token, current_user)
     ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid authentication code",
+            detail="Passkey verification required",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
@@ -130,7 +152,7 @@ async def register_options(
     current_user: CurrentAdmin,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    await _require_admin_step_up(db, current_user, payload.current_password, payload.code)
+    await _require_admin_step_up(db, current_user, payload.current_password, payload.code, payload.step_up_token)
     try:
         challenge_id, options = await passkey_service.begin_registration(db, current_user)
     except PasskeyError as exc:
@@ -175,7 +197,7 @@ async def delete_passkey(
     current_user: CurrentAdmin,
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
-    await _require_admin_step_up(db, current_user, payload.current_password, payload.code)
+    await _require_admin_step_up(db, current_user, payload.current_password, payload.code, payload.step_up_token)
     row = await passkey_service.delete_credential(db, current_user.id, passkey_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Passkey not found")
@@ -186,6 +208,45 @@ async def delete_passkey(
         f"passkey {row.name} (#{row.id})",
         {"passkey_id": row.id, "name": row.name},
     )
+
+
+@router.post("/step-up/options", response_model=PasskeyChallengeResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def step_up_options(
+    request: Request,  # noqa: ARG001
+    current_user: CurrentAdmin,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    if not await passkey_service.admin_has_credentials(db, current_user.id):
+        raise HTTPException(status_code=400, detail="No passkey registered")
+    try:
+        challenge_id, options = await passkey_service.admin_begin_step_up(db, current_user)
+    except PasskeyError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
+    return {"challenge_id": challenge_id, "options": options}
+
+
+@router.post("/step-up/verify", response_model=AdminPasskeyStepUpResponse)
+@limiter.limit(f"{RATE_LIMIT_WRITE}/minute")
+async def step_up_verify(
+    request: Request,  # noqa: ARG001
+    payload: AdminPasskeyStepUpVerify,
+    current_user: CurrentAdmin,
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    try:
+        await passkey_service.admin_finish_step_up(
+            db,
+            current_user,
+            challenge_id=payload.challenge_id,
+            credential=payload.credential,
+        )
+    except PasskeyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired passkey verification",
+        ) from exc
+    return {"step_up_token": auth.create_admin_step_up_token(current_user.id, current_user.token_version or 0)}
 
 
 @router.post("/login/options", response_model=PasskeyChallengeResponse)

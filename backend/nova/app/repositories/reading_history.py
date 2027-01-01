@@ -924,6 +924,9 @@ async def export_reader_data(db: AsyncSession, reader_id: int) -> dict:
     account_data = {
         "email": account.email if account else None,
         "display_name": account.display_name if account else None,
+        "bio": account.bio if account else None,
+        "avatar_url": account.avatar_url if account else None,
+        "locale": account.locale if account else None,
         # Opt-in public liked-posts flag — like the bio
         # it is the reader's own choice and belongs in their portable bundle.
         "public_likes": bool(account and account.public_likes),
@@ -1052,6 +1055,99 @@ async def export_reader_data(db: AsyncSession, reader_id: int) -> dict:
         {"series_id": row.series_id, "title": title, "slug": slug, "notify": row.notify}
         for row, title, slug in series_rows
     ]
+    author_rows = (
+        await db.execute(
+            select(models.AuthorFollow, auth.User.display_name)
+            .join(auth.User, models.AuthorFollow.author_id == auth.User.id, isouter=True)
+            .where(models.AuthorFollow.reader_id == reader_id)
+            .order_by(models.AuthorFollow.id)
+        )
+    ).all()
+    follows["authors"] = [
+        {
+            "author_id": row.author_id,
+            "display_name": display_name,
+            "notify": row.notify,
+            "created_at": row.created_at.isoformat() if row.created_at else None,
+        }
+        for row, display_name in author_rows
+    ]
+    reader_follow_rows = (
+        await db.execute(
+            select(models.ReaderFollow, auth.ReaderAccount.display_name)
+            .join(auth.ReaderAccount, models.ReaderFollow.followed_id == auth.ReaderAccount.id, isouter=True)
+            .where(models.ReaderFollow.reader_id == reader_id)
+            .order_by(models.ReaderFollow.id)
+        )
+    ).all()
+    follows["readers"] = [
+        {
+            "reader_id": row.followed_id,
+            "display_name": display_name,
+            "notify": row.notify,
+            "created_at": row.created_at.isoformat() if row.created_at else None,
+        }
+        for row, display_name in reader_follow_rows
+    ]
+
+    highlight_rows = (
+        await db.execute(
+            select(models.ReaderHighlight, models.Post.title, models.Post.slug)
+            .join(models.Post, models.Post.id == models.ReaderHighlight.post_id, isouter=True)
+            .where(models.ReaderHighlight.reader_id == reader_id)
+            .order_by(models.ReaderHighlight.created_at, models.ReaderHighlight.id)
+        )
+    ).all()
+    highlights = [
+        {
+            "highlight_id": row.id,
+            "post_id": row.post_id,
+            "post_title": post_title,
+            "post_slug": post_slug,
+            "text": row.text,
+            "note": row.note,
+            "is_public": bool(row.is_public),
+            "created_at": row.created_at.isoformat() if row.created_at else None,
+        }
+        for row, post_title, post_slug in highlight_rows
+    ]
+    now_for_export = utc_now_naive()
+    comment_subscription_rows = (
+        await db.execute(
+            select(models.CommentSubscription, models.Post.title, models.Post.slug)
+            .join(models.Post, models.Post.id == models.CommentSubscription.post_id)
+            .where(
+                models.CommentSubscription.reader_id == reader_id,
+                public_post_clause(now_for_export),
+            )
+            .order_by(models.CommentSubscription.created_at, models.CommentSubscription.id)
+        )
+    ).all()
+    comment_subscriptions = [
+        {
+            "post_id": row.post_id,
+            "post_title": post_title,
+            "post_slug": post_slug,
+            "created_at": row.created_at.isoformat() if row.created_at else None,
+        }
+        for row, post_title, post_slug in comment_subscription_rows
+    ]
+    block_rows = (
+        await db.execute(
+            select(models.ReaderBlock, auth.ReaderAccount.display_name)
+            .join(auth.ReaderAccount, models.ReaderBlock.blocked_id == auth.ReaderAccount.id, isouter=True)
+            .where(models.ReaderBlock.blocker_id == reader_id)
+            .order_by(models.ReaderBlock.id)
+        )
+    ).all()
+    blocks = [
+        {
+            "reader_id": row.blocked_id,
+            "display_name": display_name,
+            "created_at": row.created_at.isoformat() if row.created_at else None,
+        }
+        for row, display_name in block_rows
+    ]
 
     # Notification preferences: one row per
     # reader holding every push/inbox/email kind toggle. A missing row reads as
@@ -1153,6 +1249,9 @@ async def export_reader_data(db: AsyncSession, reader_id: int) -> dict:
         "comments": comments,
         "history": history,
         "follows": follows,
+        "highlights": highlights,
+        "comment_subscriptions": comment_subscriptions,
+        "blocks": blocks,
         "notification_prefs": notification_prefs,
         "notifications": notifications,
         "push_subscriptions": push_subscriptions,

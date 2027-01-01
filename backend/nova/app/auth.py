@@ -444,6 +444,30 @@ def verify_reader_step_up_token(token: str, reader: ReaderAccount) -> bool:
     )
 
 
+# Admin step-up token audience for passkey-only admin credential management.
+ADMIN_STEP_UP_AUDIENCE = "x-blog-admin-step-up"
+ADMIN_STEP_UP_EXPIRE_MINUTES = int(os.getenv("ADMIN_STEP_UP_EXPIRE_MINUTES", "5"))
+
+
+def create_admin_step_up_token(user_id: int, token_version: int = 0) -> str:
+    to_encode: dict = {
+        "sub": str(user_id),
+        "ver": token_version,
+        "aud": ADMIN_STEP_UP_AUDIENCE,
+    }
+    to_encode["exp"] = datetime.now(UTC) + timedelta(minutes=ADMIN_STEP_UP_EXPIRE_MINUTES)
+    return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def verify_admin_step_up_token(token: str, user: User) -> bool:
+    payload = _decode_payload(token, audience=ADMIN_STEP_UP_AUDIENCE)
+    if payload is None or payload.get("aud") != ADMIN_STEP_UP_AUDIENCE:
+        return False
+    return (
+        payload.get("sub") == user.id and payload.get("ver") == (user.token_version or 0) and user.role in ADMIN_ROLES
+    )
+
+
 # 2FA challenge-token audiences: separate from admin/reader/password-reset so
 # a challenge token can never act as any other credential. They only unlock
 # the matching /login/2fa step and expire after TWO_FACTOR_EXPIRE_MINUTES.

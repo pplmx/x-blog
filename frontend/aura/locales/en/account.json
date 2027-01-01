@@ -5,9 +5,11 @@
 			"title": "Delete account",
 			"description": "Permanently delete your account and remove your saved data. Your past comments stay public but are no longer linked to you.",
 			"passwordLabel": "Enter your password to confirm",
+			"codeLabel": "Authenticator or recovery code",
 			"delete": "Delete my account",
 			"confirm": "This will permanently delete your account. You can't undo this. Continue?",
 			"wrongPassword": "Incorrect password. Please try again.",
+			"wrongCode": "That code isn't right. Enter the current authenticator or recovery code.",
 			"failed": "Couldn't delete the account. Please try again."
 		},
 		"seoTitle": "Account settings — X-Blog",

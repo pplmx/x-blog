@@ -326,6 +326,9 @@ class DataExportResponse(BaseModel):
     history: list[dict] = []
     likes: list[dict] = []
     follows: dict = {}
+    highlights: list[dict] = []
+    comment_subscriptions: list[dict] = []
+    blocks: list[dict] = []
     notification_prefs: dict | None = None
     notifications: list[dict] = []
     push_subscriptions: list[dict] = []
@@ -833,6 +836,8 @@ class ReaderAccountDelete(BaseModel):
     """Body for reader self-service account deletion."""
 
     password: str
+    code: Annotated[NonNulStr, Field(min_length=6, max_length=64)] | None = None
+    step_up_token: Annotated[NonNulStr, Field(min_length=1, max_length=2048)] | None = None
 
 
 class SeriesFollowNotifyUpdate(BaseModel):

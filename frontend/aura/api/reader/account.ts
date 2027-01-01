@@ -124,10 +124,17 @@ export function changeReaderPassword(body: {
 
 /** Permanently delete the reader's own account (204 on success; 401 when the
  * password is wrong). Past comments are anonymized, not deleted. */
-export function deleteReaderAccount(password: string): Promise<void> {
+export function deleteReaderAccount(
+	password: string,
+	code?: string,
+	stepUpToken?: string,
+): Promise<void> {
+	const body: { password: string; code?: string; step_up_token?: string } = { password };
+	if (code) body.code = code;
+	if (stepUpToken) body.step_up_token = stepUpToken;
 	return command<void>("/api/reader/me/account", {
 		method: "DELETE",
 		headers: readerJsonHeaders(),
-		body: { password },
+		body,
 	});
 }

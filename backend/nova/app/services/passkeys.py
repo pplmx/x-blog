@@ -510,6 +510,63 @@ async def finish_authentication(
     return user
 
 
+async def admin_has_credentials(db: AsyncSession, user_id: int) -> bool:
+    return (
+        await db.execute(
+            select(models.AdminPasskeyCredential.id).where(models.AdminPasskeyCredential.user_id == user_id).limit(1)
+        )
+    ).scalar_one_or_none() is not None
+
+
+async def admin_begin_step_up(db: AsyncSession, user: auth.User) -> tuple[str, dict[str, Any]]:
+    """Issue a passkey assertion challenge bound to this admin's credentials."""
+    existing = await list_credentials(db, user.id)
+    allow = [descriptor for credential in existing if (descriptor := _descriptor(credential)) is not None]
+    challenge = secrets.token_bytes(32)
+    options = generate_authentication_options(
+        rp_id=rp_id(),
+        challenge=challenge,
+        timeout=PASSKEY_TIMEOUT_MS,
+        allow_credentials=allow,
+        user_verification=UserVerificationRequirement.REQUIRED,
+    )
+    challenge_id = await store_challenge(db, purpose="step_up", challenge=challenge, user_id=user.id)
+    return challenge_id, options_to_json_dict(options)
+
+
+async def admin_finish_step_up(
+    db: AsyncSession,
+    user: auth.User,
+    *,
+    challenge_id: str,
+    credential: dict[str, Any],
+) -> None:
+    challenge = await consume_challenge(db, challenge_id=challenge_id, purpose="step_up", user_id=user.id)
+    if challenge is None:
+        raise PasskeyError(_GENERIC_SECOND_FACTOR_ERROR, status_code=401)
+    try:
+        credential_id = _credential_id_from_payload(credential)
+    except PasskeyError as exc:
+        raise PasskeyError(_GENERIC_SECOND_FACTOR_ERROR, status_code=401) from exc
+    stored = (
+        await db.execute(
+            select(models.AdminPasskeyCredential).where(
+                models.AdminPasskeyCredential.credential_id == credential_id,
+                models.AdminPasskeyCredential.user_id == user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    if stored is None:
+        raise PasskeyError(_GENERIC_SECOND_FACTOR_ERROR, status_code=401)
+    await _verify_assertion(
+        db,
+        credential=credential,
+        challenge=challenge,
+        stored=stored,
+        error_message=_GENERIC_SECOND_FACTOR_ERROR,
+    )
+
+
 async def delete_credential(
     db: AsyncSession,
     user_id: int,

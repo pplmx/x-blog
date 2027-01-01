@@ -162,6 +162,52 @@ class TestExport:
         assert body2["history"] == []
         assert body2["account"]["email"] == "iso2@example.com"
 
+    async def test_export_includes_extended_reader_owned_datasets(self, client, db_session):
+        from app import auth as auth_module
+        from app.auth import ReaderAccount
+
+        reg = await _register(client, email="extended-export@example.com", display_name="Exporter")
+        assert reg.status_code == 201, reg.text
+        token = reg.json()["access_token"]
+        reader_id = reg.json()["reader"]["id"]
+        account = await db_session.get(ReaderAccount, reader_id)
+        assert account is not None
+        account.bio = "bio"
+        account.avatar_url = "/static/avatars/me.png"
+        account.locale = "en"
+        other_reg = await _register(client, email="followed-reader@example.com", display_name="Followed")
+        other_id = other_reg.json()["reader"]["id"]
+        author = auth_module.User(
+            username="author-export", password="x", role=auth_module.ADMIN_ROLES[0], display_name="Writer"
+        )
+        db_session.add(author)
+        await db_session.flush()
+        post = await _create_post(db_session, title="Highlighted", slug="highlighted-export")
+        db_session.add_all(
+            [
+                models.ReaderHighlight(
+                    reader_id=reader_id, post_id=post.id, text="important", note="remember", is_public=True
+                ),
+                models.CommentSubscription(reader_id=reader_id, post_id=post.id),
+                models.AuthorFollow(reader_id=reader_id, author_id=author.id, notify=False),
+                models.ReaderFollow(reader_id=reader_id, followed_id=other_id, notify=True),
+                models.ReaderBlock(blocker_id=reader_id, blocked_id=other_id),
+            ]
+        )
+        await db_session.commit()
+
+        body = await _do_export(client, token)
+        assert body["account"]["bio"] == "bio"
+        assert body["account"]["avatar_url"] == "/static/avatars/me.png"
+        assert body["account"]["locale"] == "en"
+        assert body["highlights"][0]["text"] == "important"
+        assert body["highlights"][0]["note"] == "remember"
+        assert body["highlights"][0]["is_public"] is True
+        assert body["comment_subscriptions"][0]["post_slug"] == "highlighted-export"
+        assert body["follows"]["authors"][0]["author_id"] == author.id
+        assert body["follows"]["readers"][0]["reader_id"] == other_id
+        assert body["blocks"][0]["reader_id"] == other_id
+
     async def test_non_visible_posts_excluded(self, client, db_session):
         from app.schemas import PostUpdate
         from app.services.posts import update_post

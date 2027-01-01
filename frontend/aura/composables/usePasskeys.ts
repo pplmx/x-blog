@@ -2,9 +2,11 @@ import {
 	type AdminPasskey,
 	beginAdminPasskeyLogin,
 	beginAdminPasskeyRegistration,
+	beginAdminPasskeyStepUp,
 	type PasskeyLoginResult,
 	verifyAdminPasskeyLogin,
 	verifyAdminPasskeyRegistration,
+	verifyAdminPasskeyStepUp,
 } from "~~/api/admin/passkeys";
 import { base64urlToBytes, bytesToBase64url } from "~~/utils/base64url";
 
@@ -168,13 +170,24 @@ export async function getPasskeyAssertion(
 	return serializeAssertionCredential(assertion as PublicKeyCredential);
 }
 
+export async function stepUpAdminPasskey(): Promise<string> {
+	if (!passkeysSupported()) throw new Error("PASSKEYS_UNSUPPORTED");
+	const { challenge_id, options } = await beginAdminPasskeyStepUp();
+	const assertion = await getPasskeyAssertion(options);
+	const { step_up_token } = await verifyAdminPasskeyStepUp(challenge_id, assertion);
+	return step_up_token;
+}
+
 export async function registerAdminPasskey(
 	name: string,
 	currentPassword: string,
 	code?: string,
+	stepUpToken?: string,
 ): Promise<AdminPasskey> {
 	if (!passkeysSupported()) throw new Error("PASSKEYS_UNSUPPORTED");
-	const { challenge_id, options } = await beginAdminPasskeyRegistration(currentPassword, code);
+	const { challenge_id, options } = stepUpToken
+		? await beginAdminPasskeyRegistration(currentPassword, code, stepUpToken)
+		: await beginAdminPasskeyRegistration(currentPassword, code);
 	const credential = await createPasskeyCredential(options);
 	return verifyAdminPasskeyRegistration(challenge_id, name, credential);
 }

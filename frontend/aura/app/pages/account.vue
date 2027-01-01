@@ -379,24 +379,45 @@ async function downloadMyData() {
 }
 
 const deletePassword = ref("");
+const deleteCode = ref("");
 const deletingAccount = ref(false);
-const deleteError = ref<{ code: "wrong" | "failed"; message?: string } | null>(null);
+const deleteError = ref<{ code: "wrong" | "wrongCode" | "failed"; message?: string } | null>(null);
+const deleteRequiresCode = computed(() => reader.value?.two_factor_enabled ?? false);
+
+async function requestAccountDelete(stepUpToken?: string) {
+	const code = deleteRequiresCode.value ? deleteCode.value.trim() : undefined;
+	if (stepUpToken) return deleteReaderAccount(deletePassword.value, code, stepUpToken);
+	if (code) return deleteReaderAccount(deletePassword.value, code);
+	return deleteReaderAccount(deletePassword.value);
+}
 
 async function deleteAccount() {
 	if (deletingAccount.value) return;
 	if (!confirm(t("account.deleteAccount.confirm"))) return;
-	if (!deletePassword.value) return;
+	if (!deletePassword.value || (deleteRequiresCode.value && !deleteCode.value.trim())) return;
 	deletingAccount.value = true;
 	deleteError.value = null;
 	try {
-		await deleteReaderAccount(deletePassword.value);
+		try {
+			await requestAccountDelete();
+		} catch (e) {
+			if (statusOf(e) === 401 && errorMessageText(e).includes("passkey verification required")) {
+				const stepUpToken = await stepUpReaderPasskey();
+				await requestAccountDelete(stepUpToken);
+			} else {
+				throw e;
+			}
+		}
 		logout();
 		navigateTo("/");
 	} catch (e) {
 		// Same dual-401 as the password change: an expired/revoked token is a
 		// dead session, not a wrong password.
 		if (handleStaleSession(e)) return;
-		const code = statusOf(e) === 401 ? "wrong" : "failed";
+		const status = statusOf(e);
+		const message = errorMessageText(e);
+		const code =
+			status === 401 ? (message.includes("authentication code") ? "wrongCode" : "wrong") : "failed";
 		deleteError.value = {
 			code,
 			// Surface the backend's reason (rate-limit wait, etc.) over the
@@ -1185,9 +1206,23 @@ function shortEndpoint(endpoint: string): string {
 							class="mt-1 w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-red-500"
 						/>
 					</label>
+					<label v-if="deleteRequiresCode" class="flex-1 min-w-0">
+						<span class="text-sm text-gray-600 dark:text-gray-400">
+							{{ t("account.deleteAccount.codeLabel") }}
+						</span>
+						<input
+							v-model="deleteCode"
+							type="text"
+							inputmode="numeric"
+							autocomplete="one-time-code"
+							class="mt-1 w-full rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-red-500"
+						/>
+					</label>
 					<button
 						type="submit"
-						:disabled="deletingAccount || !deletePassword"
+						:disabled="
+							deletingAccount || !deletePassword || (deleteRequiresCode && !deleteCode.trim())
+						"
 						class="shrink-0 px-4 py-2 rounded-lg text-sm font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
 					>
 						{{ t("account.deleteAccount.delete") }}
@@ -1195,6 +1230,12 @@ function shortEndpoint(endpoint: string): string {
 				</form>
 				<p v-if="deleteError?.code === 'wrong'" class="mt-2 text-sm text-red-500 dark:text-red-400">
 					{{ t("account.deleteAccount.wrongPassword") }}
+				</p>
+				<p
+					v-else-if="deleteError?.code === 'wrongCode'"
+					class="mt-2 text-sm text-red-500 dark:text-red-400"
+				>
+					{{ t("account.deleteAccount.wrongCode") }}
 				</p>
 				<p
 					v-else-if="deleteError?.code === 'failed'"

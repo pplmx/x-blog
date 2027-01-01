@@ -1086,6 +1086,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/passkeys/step-up/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Step Up Options */
+        post: operations["step_up_options_api_admin_passkeys_step_up_options_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/passkeys/step-up/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Step Up Verify */
+        post: operations["step_up_verify_api_admin_passkeys_step_up_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/passkeys/{passkey_id}": {
         parameters: {
             query?: never;
@@ -7255,6 +7289,8 @@ export interface components {
             code?: string | null;
             /** Current Password */
             current_password: string;
+            /** Step Up Token */
+            step_up_token?: string | null;
         };
         /**
          * AdminPasskeyRegistrationOptionsRequest
@@ -7262,12 +7298,29 @@ export interface components {
          *
          *     Password is always required. If the admin has TOTP enabled, ``code`` must
          *     also carry a live TOTP or single-use recovery code (consumed atomically).
+         *     Passkey-only admins must instead present a short-lived step-up token.
          */
         AdminPasskeyRegistrationOptionsRequest: {
             /** Code */
             code?: string | null;
             /** Current Password */
             current_password: string;
+            /** Step Up Token */
+            step_up_token?: string | null;
+        };
+        /** AdminPasskeyStepUpResponse */
+        AdminPasskeyStepUpResponse: {
+            /** Step Up Token */
+            step_up_token: string;
+        };
+        /** AdminPasskeyStepUpVerify */
+        AdminPasskeyStepUpVerify: {
+            /** Challenge Id */
+            challenge_id: string;
+            /** Credential */
+            credential: {
+                [key: string]: unknown;
+            };
         };
         /** AdminPostBatchStatusResponse */
         AdminPostBatchStatusResponse: {
@@ -9181,10 +9234,24 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
+             * Blocks
+             * @default []
+             */
+            blocks: {
+                [key: string]: unknown;
+            }[];
+            /**
              * Bookmarks
              * @default []
              */
             bookmarks: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Comment Subscriptions
+             * @default []
+             */
+            comment_subscriptions: {
                 [key: string]: unknown;
             }[];
             /**
@@ -9203,6 +9270,13 @@ export interface components {
             follows: {
                 [key: string]: unknown;
             };
+            /**
+             * Highlights
+             * @default []
+             */
+            highlights: {
+                [key: string]: unknown;
+            }[];
             /**
              * History
              * @default []
@@ -11762,8 +11836,12 @@ export interface components {
          * @description Body for reader self-service account deletion.
          */
         ReaderAccountDelete: {
+            /** Code */
+            code?: string | null;
             /** Password */
             password: string;
+            /** Step Up Token */
+            step_up_token?: string | null;
         };
         /**
          * ReaderCommentEdit
@@ -15746,6 +15824,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PasskeyCredentialView"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    step_up_options_api_admin_passkeys_step_up_options_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasskeyChallengeResponse"];
+                };
+            };
+        };
+    };
+    step_up_verify_api_admin_passkeys_step_up_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminPasskeyStepUpVerify"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPasskeyStepUpResponse"];
                 };
             };
             /** @description Validation Error */

@@ -22,6 +22,8 @@ from tests.support import auth_header as _auth
 
 REGISTER_OPTIONS = "/api/admin/passkeys/register/options"
 REGISTER_VERIFY = "/api/admin/passkeys/register/verify"
+STEP_UP_OPTIONS = "/api/admin/passkeys/step-up/options"
+STEP_UP_VERIFY = "/api/admin/passkeys/step-up/verify"
 LIST = "/api/admin/passkeys"
 LOGIN_OPTIONS = "/api/admin/passkeys/login/options"
 LOGIN_VERIFY = "/api/admin/passkeys/login/verify"
@@ -114,6 +116,20 @@ class VirtualAuthenticator:
         }
 
 
+async def _admin_step_up(client, headers: dict, authenticator: VirtualAuthenticator) -> str:
+    options_response = await client.post(STEP_UP_OPTIONS, headers=headers)
+    assert options_response.status_code == 200, options_response.text
+    body = options_response.json()
+    credential = authenticator.assertion_credential(body["options"])
+    verified = await client.post(
+        STEP_UP_VERIFY,
+        headers=headers,
+        json={"challenge_id": body["challenge_id"], "credential": credential},
+    )
+    assert verified.status_code == 200, verified.text
+    return verified.json()["step_up_token"]
+
+
 async def _register(
     client,
     headers: dict,
@@ -122,10 +138,13 @@ async def _register(
     *,
     current_password: str = "testpass123",
     code: str | None = None,
+    step_up_token: str | None = None,
 ) -> dict:
     payload: dict = {"current_password": current_password}
     if code is not None:
         payload["code"] = code
+    if step_up_token is not None:
+        payload["step_up_token"] = step_up_token
     options_response = await client.post(REGISTER_OPTIONS, headers=headers, json=payload)
     assert options_response.status_code == 200, options_response.text
     body = options_response.json()
@@ -146,10 +165,13 @@ async def _delete_passkey(
     *,
     current_password: str = "testpass123",
     code: str | None = None,
+    step_up_token: str | None = None,
 ):
     payload: dict = {"current_password": current_password}
     if code is not None:
         payload["code"] = code
+    if step_up_token is not None:
+        payload["step_up_token"] = step_up_token
     return await client.request("DELETE", f"{LIST}/{passkey_id}", headers=headers, json=payload)
 
 
@@ -193,9 +215,18 @@ async def test_register_options_and_passwordless_login(client, auth_headers, db_
     assert listed.status_code == 200
     assert [item["id"] for item in listed.json()] == [row["id"]]
 
+    # A passkey-only admin cannot enroll a second passkey with password alone.
+    blocked_second = await client.post(REGISTER_OPTIONS, headers=auth_headers, json={"current_password": "testpass123"})
+    assert blocked_second.status_code == 401
+    assert blocked_second.json()["error"]["message"] == "Passkey verification required"
+    step_up = await _admin_step_up(client, auth_headers, authenticator)
     # The second registration advertises the first credential to exclude it.
     second_options = (
-        await client.post(REGISTER_OPTIONS, headers=auth_headers, json={"current_password": "testpass123"})
+        await client.post(
+            REGISTER_OPTIONS,
+            headers=auth_headers,
+            json={"current_password": "testpass123", "step_up_token": step_up},
+        )
     ).json()["options"]
     assert second_options["excludeCredentials"][0]["id"] == authenticator.credential_id_b64
 
@@ -209,7 +240,7 @@ async def test_register_options_and_passwordless_login(client, auth_headers, db_
             select(models.AdminPasskeyCredential).where(models.AdminPasskeyCredential.id == row["id"])
         )
     ).scalar_one()
-    assert stored.sign_count == 1
+    assert stored.sign_count == 2
     assert stored.last_used_at is not None
 
     audit = (
@@ -293,7 +324,10 @@ async def test_login_rejects_bad_assertions_replay_and_deleted_credentials(clien
     )
     assert unknown_login.status_code == 401
 
-    deleted = await _delete_passkey(client, auth_headers, registered["id"])
+    no_step_up_delete = await _delete_passkey(client, auth_headers, registered["id"])
+    assert no_step_up_delete.status_code == 401
+    step_up = await _admin_step_up(client, auth_headers, authenticator)
+    deleted = await _delete_passkey(client, auth_headers, registered["id"], step_up_token=step_up)
     assert deleted.status_code == 204
     assert (await client.get(LIST, headers=auth_headers)).json() == []
     assert (await _delete_passkey(client, auth_headers, registered["id"])).status_code == 404
@@ -361,7 +395,8 @@ async def test_registration_and_deletion_require_password_step_up(client, auth_h
     assert wrong_delete.status_code == 401
     assert [item["id"] for item in (await client.get(LIST, headers=auth_headers)).json()] == [passkey_id]
 
-    deleted = await _delete_passkey(client, auth_headers, passkey_id)
+    step_up = await _admin_step_up(client, auth_headers, authenticator)
+    deleted = await _delete_passkey(client, auth_headers, passkey_id, step_up_token=step_up)
     assert deleted.status_code == 204
 
 
@@ -417,7 +452,12 @@ async def test_password_change_revokes_admin_passkeys_and_pending_challenges(cli
     authenticator = VirtualAuthenticator()
     registered = await _register(client, auth_headers, authenticator)
     # Leave a pending enrollment challenge to prove password rotation clears it.
-    pending = await client.post(REGISTER_OPTIONS, headers=auth_headers, json={"current_password": "testpass123"})
+    step_up = await _admin_step_up(client, auth_headers, authenticator)
+    pending = await client.post(
+        REGISTER_OPTIONS,
+        headers=auth_headers,
+        json={"current_password": "testpass123", "step_up_token": step_up},
+    )
     assert pending.status_code == 200
 
     changed = await client.post(

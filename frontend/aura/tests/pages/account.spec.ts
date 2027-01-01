@@ -1296,6 +1296,39 @@ describe("Account settings page", () => {
 			vi.unstubAllGlobals();
 		});
 
+		it("retries account deletion with a passkey step-up token", async () => {
+			isAuthenticated.value = true;
+			mockFetchPushSubscriptions.mockResolvedValue({ items: [], total: 0 });
+			mockDeleteReaderAccount
+				.mockRejectedValueOnce({
+					statusCode: 401,
+					response: { status: 401, _data: { detail: "Passkey verification required" } },
+				})
+				.mockResolvedValueOnce(undefined);
+			mockStepUpReaderPasskey.mockResolvedValue("reader-step-up-token");
+			vi.stubGlobal("confirm", () => true);
+			const navigateTo = vi.fn();
+			vi.stubGlobal("navigateTo", navigateTo);
+
+			const wrapper = await mountPage();
+			const section = wrapper.findAll("section").find((s) => s.text().includes("删除账号"));
+			if (!section) throw new Error("delete section not found");
+			await section.findAll("input[type='password']")[0].setValue("readerpass123");
+			await section.find("form").trigger("submit");
+			await flushPromises();
+
+			expect(mockStepUpReaderPasskey).toHaveBeenCalledTimes(1);
+			expect(mockDeleteReaderAccount).toHaveBeenNthCalledWith(
+				2,
+				"readerpass123",
+				undefined,
+				"reader-step-up-token",
+			);
+			expect(logout).toHaveBeenCalled();
+			expect(navigateTo).toHaveBeenCalledWith("/");
+			vi.unstubAllGlobals();
+		});
+
 		it("shows a wrong-password error when deletion is rejected 401", async () => {
 			isAuthenticated.value = true;
 			mockFetchPushSubscriptions.mockResolvedValue({ items: [], total: 0 });
