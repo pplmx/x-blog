@@ -126,6 +126,17 @@ class TestLogin:
         assert calls[0][1] == reader_service._FAKE_BCRYPT_HASH
 
 
+async def test_fake_bcrypt_hashes_are_full_length_valid_digests():
+    import bcrypt
+
+    from app.routers.admin_account import _FAKE_ADMIN_BCRYPT_HASH
+    from app.services.reader import _FAKE_BCRYPT_HASH
+
+    for hashed in (_FAKE_ADMIN_BCRYPT_HASH, _FAKE_BCRYPT_HASH):
+        assert len(hashed.encode()) == 60
+        assert bcrypt.checkpw(b"wrong-password", hashed.encode()) is False
+
+
 class TestMe:
     async def test_me_with_valid_token(self, client):
         reg = await _register(client)

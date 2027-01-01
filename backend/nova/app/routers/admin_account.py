@@ -46,7 +46,7 @@ router = APIRouter(tags=["admin"])
 # so the login endpoint's response *timing* does not reveal whether an admin
 # username exists (unknown username must not short-circuit faster than a wrong
 # password — same pattern as reader login in reader.py; security review).
-_FAKE_ADMIN_BCRYPT_HASH = "$2b$12$K7LqkVaQ1OiOsahF1P17/uM5UQi7QkS5d8ZqS3mDzW0yPj2k9VxG"
+_FAKE_ADMIN_BCRYPT_HASH = "$2b$12$XBZatT7WafoOwxH.viAlLOQs4HgUsxeuiq0UtLJe18syUEhvCq2Na"
 
 
 @router.post("/login", response_model=LoginResponse)
@@ -102,7 +102,9 @@ async def login_2fa(
             detail="Invalid or expired login attempt",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    if not await two_factor_service.complete_second_factor_login(db, auth.User, user, payload.code):
+    if not await two_factor_service.complete_second_factor_login(
+        db, auth.User, user, payload.code, consume_totp_step=True
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired login attempt",

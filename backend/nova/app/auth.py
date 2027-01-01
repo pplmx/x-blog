@@ -164,6 +164,9 @@ class User(Base):
     # SHA-256 hashes of one-time recovery codes; JSON array text keeps the
     # migration portable across SQLite/PostgreSQL. Never exposed by the API.
     two_factor_recovery_hashes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Highest accepted TOTP time-step (UTC epoch // 30). Login consumes the
+    # step via CAS so a captured mfa_token+code cannot mint another session.
+    last_totp_step: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime | None] = mapped_column(
         DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )
@@ -231,6 +234,7 @@ class ReaderAccount(Base):
     two_factor_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     two_factor_secret: Mapped[str | None] = mapped_column(String(64), nullable=True)
     two_factor_recovery_hashes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_totp_step: Mapped[int | None] = mapped_column(Integer, nullable=True)
     token_version: Mapped[int | None] = mapped_column(Integer, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -564,20 +568,25 @@ async def get_reader_for_2fa(
     return reader
 
 
-def verify_totp(secret: str, code: str) -> bool:
-    """Verify a 6-digit TOTP code against a stored seed with ±1-step clock skew.
-
-    ``code`` is normalized (whitespace stripped) and required to be all digits;
-    pyotp rejects non-numeric input with a ValueError which we fold into False so
-    a malformed code is a uniform rejection, never a 500.
-    """
+def verify_totp_step(secret: str, code: str) -> int | None:
+    """Return the matched TOTP time-step, or None; ±1-step clock skew."""
     normalized = code.strip()
     if not normalized.isdigit():
-        return False
+        return None
     try:
-        return pyotp.TOTP(secret).verify(normalized, valid_window=1)
+        totp = pyotp.TOTP(secret)
+        current_step = int(datetime.now(UTC).timestamp() // 30)
+        for step in (current_step - 1, current_step, current_step + 1):
+            if hmac.compare_digest(normalized, totp.at(step * 30)):
+                return step
     except Exception:  # noqa: BLE001 — any TOTP failure is a failed login
-        return False
+        return None
+    return None
+
+
+def verify_totp(secret: str, code: str) -> bool:
+    """Verify a 6-digit TOTP code against a stored seed with ±1-step clock skew."""
+    return verify_totp_step(secret, code) is not None
 
 
 RECOVERY_CODE_COUNT = 10

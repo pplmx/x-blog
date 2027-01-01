@@ -154,6 +154,7 @@ async def get_public_reader_highlight(
                 models.ReaderHighlight.id == highlight_id,
                 models.ReaderHighlight.is_public.is_(True),
                 public_post_clause(now),
+                auth.ReaderAccount.is_active.is_(True),
             )
         )
     ).first()

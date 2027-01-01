@@ -36,7 +36,7 @@ async def get_reader_public_profile(db: AsyncSession, reader_id: int) -> models.
                     auth.ReaderAccount.created_at,
                 )
             )
-            .where(auth.ReaderAccount.id == reader_id)
+            .where(auth.ReaderAccount.id == reader_id, auth.ReaderAccount.is_active.is_(True))
         )
     ).scalar_one_or_none()
 

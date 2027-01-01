@@ -163,7 +163,9 @@ async def login_2fa(
             detail="Invalid or expired login attempt",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    if not await two_factor_service.complete_second_factor_login(db, auth.ReaderAccount, reader, payload.code):
+    if not await two_factor_service.complete_second_factor_login(
+        db, auth.ReaderAccount, reader, payload.code, consume_totp_step=True
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired login attempt",

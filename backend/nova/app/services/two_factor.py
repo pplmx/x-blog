@@ -14,7 +14,7 @@ from __future__ import annotations
 from typing import Any, Protocol, cast
 
 import pyotp
-from sqlalchemy import func, update
+from sqlalchemy import func, or_, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
@@ -29,6 +29,7 @@ class TwoFactorAccount(Protocol):
     two_factor_enabled: bool
     two_factor_secret: str | None
     two_factor_recovery_hashes: str | None
+    last_totp_step: int | None
 
 
 async def complete_second_factor_login(
@@ -36,8 +37,30 @@ async def complete_second_factor_login(
     model: type[auth.User] | type[auth.ReaderAccount],
     account: TwoFactorAccount,
     code: str,
+    *,
+    consume_totp_step: bool = False,
 ) -> bool:
-    """Verify a login TOTP/recovery code and consume a recovery code atomically."""
+    """Verify a login TOTP/recovery code, consuming the TOTP step on login."""
+    if consume_totp_step and account.two_factor_secret:
+        step = auth.verify_totp_step(account.two_factor_secret, code)
+        if step is not None:
+            accepted = cast(
+                CursorResult[Any],
+                await db.execute(
+                    update(model)
+                    .where(
+                        model.id == account.id,
+                        or_(model.last_totp_step.is_(None), model.last_totp_step < step),
+                    )
+                    .values(last_totp_step=step)
+                    .execution_options(synchronize_session=False)
+                ),
+            )
+            if accepted.rowcount != 1:
+                return False
+            await db.commit()
+            set_committed_value(account, "last_totp_step", step)
+            return True
     valid, remaining = auth.verify_second_factor(account.two_factor_secret, account.two_factor_recovery_hashes, code)
     if not valid:
         return False

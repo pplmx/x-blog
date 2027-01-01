@@ -797,7 +797,7 @@ async def confirm_password_reset(
 # real account hash. When the email is unknown we still run bcrypt against this
 # so the login endpoint's response *timing* does not reveal whether an email
 # exists (unknown email must not short-circuit faster than a wrong password).
-_FAKE_BCRYPT_HASH = "$2b$12$K7LqkVaQ1OiOsahF1P17/uM5UQi7QkS5d8ZqS3mDzW0yPj2k9VxG"
+_FAKE_BCRYPT_HASH = "$2b$12$hEL33sWkOsk49wiOo83nfOEmVWSm6YfifCdDGX.xji8qoRc7/IWrO"
 
 
 async def get_post_by_id(db: AsyncSession, post_id: int) -> models.Post | None:

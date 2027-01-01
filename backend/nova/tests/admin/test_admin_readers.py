@@ -148,6 +148,7 @@ class TestDeactivate:
         resp = await client.post(f"{ADMIN_READERS}/{rid}/deactivate", headers=auth_headers)
         assert resp.status_code == 200, resp.text
         assert resp.json()["is_active"] is False
+        assert (await client.get(f"/api/readers/{rid}")).status_code == 404
         # every previously issued JWT is revoked immediately: deactivation bumps
         # token_version, so the old token no longer matches -> 401 (revoked)
         assert (await client.get(ME, headers=_reader_headers(r))).status_code == 401

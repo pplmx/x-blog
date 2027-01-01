@@ -167,6 +167,15 @@ class TestLoginRequiresSecondStep:
         resp = await client.post(LOGIN_2FA, json={"mfa_token": mfa, "code": "000000"})
         assert resp.status_code == 401
 
+    async def test_second_step_rejects_replayed_totp_code(self, client):
+        _, secret, _ = await _enrolled_reader(client)
+        mfa = (await _login(client, ENROLLED_EMAIL)).json()["mfa_token"]
+        code = pyotp.TOTP(secret).now()
+        first = await client.post(LOGIN_2FA, json={"mfa_token": mfa, "code": code})
+        assert first.status_code == 200, first.text
+        replay = await client.post(LOGIN_2FA, json={"mfa_token": mfa, "code": code})
+        assert replay.status_code == 401
+
     async def test_second_step_with_the_right_code_issues_a_session(self, client):
         _, secret, _ = await _enrolled_reader(client)
         mfa = (await _login(client, ENROLLED_EMAIL)).json()["mfa_token"]
