@@ -187,6 +187,8 @@ async def bulk_set_post_status(
             newly_visible.append(post)
 
     await post_lifecycle.revoke_stale_preview_links(db, changes)
+    for post in posts:
+        await capture_post_revision(db, post, commit=False)
     await db.commit()
     post_lifecycle.invalidate_post_caches()
 
@@ -262,17 +264,27 @@ async def bulk_update_post_taxonomy(
         if missing_remove:
             raise ValueError(f"remove_tag_ids: Tag(s) with id {missing_remove} not found")
 
+    changed_posts: list[models.Post] = []
     for post in posts:
-        if category_provided:
+        changed = False
+        if category_provided and post.category_id != category_id:
             post.category_id = category_id
+            changed = True
         if referenced_tag_ids:
             existing = {tag.id: tag for tag in post.tags}
+            before_tag_ids = set(existing)
             for tag_id in remove_ids:
                 existing.pop(tag_id, None)
             for tag_id in add_ids:
                 existing.setdefault(tag_id, tags_by_id[tag_id])
-            post.tags = list(existing.values())
+            if set(existing) != before_tag_ids:
+                post.tags = list(existing.values())
+                changed = True
+        if changed:
+            changed_posts.append(post)
 
+    for post in changed_posts:
+        await capture_post_revision(db, post, commit=False)
     try:
         await db.commit()
     except IntegrityError as exc:
@@ -649,6 +661,12 @@ async def reply_comment(
     comment = await db.get(models.Comment, comment_id)
     if comment is None:
         raise AppException(ErrorCode.COMMENT_NOT_FOUND, "Comment not found", status_code=404)
+    if not comment.is_approved:
+        raise AppException(
+            ErrorCode.INVALID_INPUT,
+            "Cannot reply to an unapproved comment",
+            status_code=400,
+        )
 
     reply = models.Comment(
         post_id=comment.post_id,

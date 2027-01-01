@@ -72,6 +72,16 @@ async def test_bulk_publish_is_immediate_and_preserves_content_taxonomy(client, 
     assert datetime.fromisoformat(scheduled["publish_at"]).timestamp() <= datetime.now(UTC).timestamp()
 
 
+async def test_bulk_publish_captures_revisions(client, auth_headers):
+    draft_id = await _create_post(client, auth_headers, slug="bulk-rev-draft", published=False)
+    before = (await client.get(f"/api/admin/posts/{draft_id}/revisions", headers=auth_headers)).json()
+    response = await _bulk(client, auth_headers, [draft_id], "published")
+    assert response.status_code == 200, response.text
+    after = (await client.get(f"/api/admin/posts/{draft_id}/revisions", headers=auth_headers)).json()
+    assert len(after) == len(before) + 1
+    assert after[0]["published"] is True
+
+
 async def test_bulk_publish_delivers_inbox_notification_to_tag_follower(client, auth_headers, db_session):
     registration = await client.post(
         "/api/reader/register",

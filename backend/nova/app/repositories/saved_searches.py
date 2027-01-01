@@ -206,6 +206,8 @@ async def matching_saved_search_reader_ids(db: AsyncSession, post: models.Post) 
                     func.lower(models.ReaderSavedSearch.category) == category_name.lower(),
                 )
             )
+        # Non-ASCII category names: leave this dimension to the authoritative
+        # Python matcher instead of excluding every non-empty filter.
     else:
         stmt = stmt.where(
             or_(
@@ -225,6 +227,8 @@ async def matching_saved_search_reader_ids(db: AsyncSession, post: models.Post) 
                     func.lower(models.ReaderSavedSearch.tag).in_([name.lower() for name in tag_names]),
                 )
             )
+        # Tags with any non-ASCII name: leave the tag predicate to the Python
+        # matcher instead of requiring an empty tag filter.
     else:
         stmt = stmt.where(
             or_(

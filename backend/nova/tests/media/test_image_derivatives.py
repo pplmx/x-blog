@@ -88,6 +88,20 @@ def test_generate_derivatives_skips_animated_and_preserves_bytes(tmp_path: Path)
     assert original.read_bytes() == original_bytes
 
 
+def test_generate_derivatives_applies_exif_orientation(tmp_path: Path):
+    original = tmp_path / "bbbb0000-0000-4000-8000-000000000004.jpg"
+    image = Image.new("RGB", (1600, 800), (20, 40, 60))
+    exif = Image.Exif()
+    exif[0x0112] = 6  # rotate 90 CW on display: displayed size 800x1600
+    image.save(original, format="JPEG", exif=exif)
+
+    stats = generate_derivatives(original)
+    assert stats.created > 0
+    derivative = derivative_path(original, 480, "webp")
+    with Image.open(derivative) as derived:
+        assert derived.size == (480, 960)
+
+
 def test_generate_derivatives_preserves_alpha(tmp_path: Path):
     original = tmp_path / "aaaa0000-0000-4000-8000-000000000003.png"
     _png(original, 600, 300, mode="RGBA")

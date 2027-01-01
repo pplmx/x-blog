@@ -286,6 +286,17 @@ class TestCommentUploadReferences:
         assert data["summary"]["unreferenced_uploads"] == 0
 
 
+class TestTemplateUploadReferences:
+    async def test_template_embedded_upload_is_not_reported_unreferenced(
+        self, client, auth_headers, db_session, isolated_upload_dir
+    ):
+        _write_upload(VALID_UPLOAD)
+        db_session.add(models.PostTemplate(name="With image", body=f"![template image]({VALID_UPLOAD})"))
+        await db_session.commit()
+        data = (await client.get(HEALTH, headers=auth_headers)).json()
+        assert data["summary"]["unreferenced_uploads"] == 0
+
+
 class TestStaleDrafts:
     async def test_threshold_and_ordering(self, client, auth_headers, db_session):
         now = utc_now_naive()

@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from io import BytesIO
 from pathlib import Path
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from app.media.image_validation import MAX_IMAGE_PIXELS
 
@@ -203,6 +203,7 @@ def generate_derivatives(
                 stats.skipped += 1
                 return stats
             source.load()
+            source = ImageOps.exif_transpose(source) or source
             source_width, source_height = source.size
             if source_width <= 0 or source_height <= 0:
                 stats.failed += 1

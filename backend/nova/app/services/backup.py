@@ -336,6 +336,8 @@ def _validated_slug_redirects(
     for kind, old_slug, new_slug, _is_manual, enabled, _created in validated:
         if enabled:
             final_by_kind[kind][old_slug] = new_slug
+        else:
+            final_by_kind[kind].pop(old_slug, None)
 
     for kind in _REDIRECT_KINDS:
         existing_mapping = existing_by_kind[kind]

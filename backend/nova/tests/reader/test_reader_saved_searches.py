@@ -76,6 +76,41 @@ async def _create_post(db_session, **overrides):
     return await create_post(db_session, PostCreate(**payload), author_id=author_id)
 
 
+async def test_non_ascii_category_and_tag_saved_search_matches(db_session):
+    from app import auth as auth_module
+    from app.repositories.saved_searches import matching_saved_search_reader_ids
+
+    reader = auth_module.ReaderAccount(
+        email="cjk-saved@example.com",
+        password="x",
+        token_version=auth_module.new_token_version(),
+    )
+    category = models.Category(name="技术")
+    tag = models.Tag(name="缓存")
+    db_session.add_all([reader, category, tag])
+    await db_session.flush()
+    post = models.Post(
+        title="CJK",
+        slug="cjk-saved-post",
+        content="内容",
+        published=True,
+        category_id=category.id,
+        author_id=None,
+    )
+    post.tags = [tag]
+    search = models.ReaderSavedSearch(
+        reader_id=reader.id,
+        name="cjk match",
+        q="",
+        category="技术",
+        tag="缓存",
+        notify=True,
+    )
+    db_session.add_all([post, search])
+    await db_session.commit()
+    assert await matching_saved_search_reader_ids(db_session, post) == {reader.id}
+
+
 async def test_rejects_malformed_date_bounds(client):
     token, _reader_id = await _register(client)
     for field in ("date_from", "date_to"):

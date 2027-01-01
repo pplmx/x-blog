@@ -336,6 +336,12 @@ class TestEditsAndBypass:
         await _add_rule(client, auth_headers, "domain", "spam.example.com")
         post = await _post(db_session, slug="admin-reply-bypass")
         parent = await _comment(client, post.id, "parent comment")
+        approved = await client.patch(
+            f"/api/comments/{parent['id']}/approve",
+            json={"approved": True},
+            headers=auth_headers,
+        )
+        assert approved.status_code == 200, approved.text
 
         reply = await client.post(
             f"/api/admin/comments/{parent['id']}/reply",

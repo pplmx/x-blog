@@ -1271,6 +1271,22 @@ class TestAdminCommentReply:
         resp = await client.post("/api/admin/comments/1/reply", json={"content": "hi"})
         assert resp.status_code == 401
 
+    async def test_reply_rejects_unapproved_parent_comment(self, client, auth_headers, db_session):
+        comment, _post = await self._create_comment(db_session)
+        comment.is_approved = False
+        comment.reviewed_at = None
+        await db_session.commit()
+
+        resp = await self._reply(client, auth_headers, comment.id)
+        assert resp.status_code == 400, resp.text
+        assert "unapproved" in resp.json()["error"]["message"].lower()
+        children = (
+            (await db_session.execute(select(models.Comment).where(models.Comment.parent_id == comment.id)))
+            .scalars()
+            .all()
+        )
+        assert children == []
+
     async def test_reply_creates_approved_author_comment(self, client, auth_headers, db_session):
         from app.core.config import settings
 

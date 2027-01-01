@@ -90,9 +90,17 @@ def _highlight_sqlite(content: str, query: str) -> str:
         start = max(0, min(positions) - SNIPPET_CONTEXT)
         content = content[start:]
 
-    pattern = f"({'|'.join(re.escape(w) for w in terms)})"
-    escaped = html.escape(content)
-    highlighted = re.sub(pattern, r"<mark>\1</mark>", escaped, flags=re.IGNORECASE)
+    pattern = re.compile(f"({'|'.join(re.escape(w) for w in terms)})", re.IGNORECASE)
+    pieces: list[str] = []
+    last = 0
+    for match in pattern.finditer(content):
+        if match.start() > last:
+            pieces.append(html.escape(content[last : match.start()]))
+        pieces.append(f"<mark>{html.escape(match.group(0))}</mark>")
+        last = match.end()
+    if last < len(content):
+        pieces.append(html.escape(content[last:]))
+    highlighted = "".join(pieces)
     if len(highlighted) <= SNIPPET_MAX:
         return highlighted
     # Truncate to a balanced snippet: never emit an unclosed <mark>. Scan from

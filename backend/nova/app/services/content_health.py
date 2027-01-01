@@ -399,6 +399,13 @@ async def scan_content_health(
         if content:
             referenced_urls.update(_uploaded_urls(content))
 
+    # Post templates embed Markdown uploads just like posts/pages; the media
+    # guards already protect them, so content health must agree.
+    template_rows = (await db.execute(select(models.PostTemplate.body))).all()
+    for (body,) in template_rows:
+        if body:
+            referenced_urls.update(_uploaded_urls(body))
+
     missing_urls = await run_in_threadpool(_missing_upload_urls, referenced_urls, uploads_root)
     for source, urls in source_media_urls:
         for url in urls:

@@ -105,7 +105,7 @@ _SCOPE_CACHES: dict[str, tuple[TTLCache, ...]] = {
     ),
     "counters": (posts_list_cache, series_cache, search_cache),
     "search": (search_cache, search_feed_cache),
-    "feeds": (feed_cache, search_feed_cache, upload_refs_cache),
+    "feeds": (feed_cache, search_feed_cache, upload_refs_cache, search_cache),
     "series": (series_cache, search_cache, search_feed_cache),
     "upload_refs": (upload_refs_cache,),
     "categories": (categories_cache, search_cache, search_feed_cache),
@@ -193,7 +193,7 @@ def clear_feeds_cache():
     TTL expiry, and must refresh the cached media-reference map because page
     Markdown can embed uploads the delete guard protects.
     """
-    tokens = shared_cache.bump(["feeds", "rss_search", "upload_refs"])
+    tokens = shared_cache.bump(["feeds", "rss_search", "upload_refs", "search"])
     _clear_scope("feeds")
     _publish("feeds", tokens)
     logger.info("feeds_cache_cleared")

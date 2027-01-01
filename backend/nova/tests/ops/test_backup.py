@@ -490,6 +490,33 @@ class TestBackupRestore:
         )
         assert keys == {"hello-world#0", "hello-world#1"}
 
+    async def test_restore_accepts_disabled_redirect_removing_existing_cycle(self, client, db_session, auth_headers):
+        db_session.add(models.Page(slug="live-b", title="Live B", content="x", published=True))
+        db_session.add_all(
+            [
+                models.SlugRedirect(kind="page", old_slug="old-a", new_slug="live-b", is_manual=True, enabled=True),
+                models.SlugRedirect(kind="page", old_slug="live-b", new_slug="old-a", is_manual=True, enabled=True),
+            ]
+        )
+        await db_session.commit()
+        snap = {
+            "format": "x-blog-backup",
+            "version": 2,
+            "posts": [],
+            "pages": [],
+            "slug_redirects": [
+                {
+                    "kind": "page",
+                    "old_slug": "old-a",
+                    "new_slug": "live-b",
+                    "is_manual": True,
+                    "enabled": False,
+                }
+            ],
+        }
+        preview = await client.post("/api/admin/backup/preview", json=snap, headers=auth_headers)
+        assert preview.status_code == 200, preview.text
+
     async def test_restore_same_snapshot_twice_is_idempotent(self, client, db_session, auth_headers):
         await _seed_blog(db_session)
         snap = (await client.get("/api/admin/backup", headers=auth_headers)).json()

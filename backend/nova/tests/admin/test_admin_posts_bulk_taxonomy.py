@@ -105,6 +105,27 @@ async def test_bulk_taxonomy_sets_and_clears_category_and_merges_tags(client, au
     assert sorted(one_after["tag_ids"]) == sorted([fx["python"], fx["css"], fx["rust"]])
 
 
+async def test_bulk_taxonomy_captures_revisions(client, auth_headers):
+    fx = await _taxonomy_fixtures(client, auth_headers)
+    post_id = await _create_post(client, auth_headers, slug="taxonomy-rev", category_id=fx["tech"], tags=["Python"])
+    before = (await client.get(f"/api/admin/posts/{post_id}/revisions", headers=auth_headers)).json()
+    response = await _taxonomy(
+        client,
+        auth_headers,
+        {
+            "ids": [post_id],
+            "category_id": fx["design"],
+            "add_tag_ids": [fx["css"]],
+            "remove_tag_ids": [],
+        },
+    )
+    assert response.status_code == 200, response.text
+    after = (await client.get(f"/api/admin/posts/{post_id}/revisions", headers=auth_headers)).json()
+    assert len(after) == len(before) + 1
+    detail = (await client.get(f"/api/admin/posts/{post_id}/revisions/{after[0]['id']}", headers=auth_headers)).json()
+    assert detail["category_id"] == fx["design"]
+
+
 async def test_bulk_taxonomy_validation_errors_abort_without_writes(client, auth_headers, monkeypatch):
     fx = await _taxonomy_fixtures(client, auth_headers)
     post_id = await _create_post(

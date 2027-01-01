@@ -438,6 +438,15 @@ async def test_repeated_search_uses_cached_payload(client, auth_headers, monkeyp
     assert calls == 1
 
 
+def test_highlight_sqlite_does_not_highlight_escaped_entity_text():
+    from app.services.search import _highlight_sqlite
+
+    result = _highlight_sqlite('Tom & Jerry <3 "quote"', "amp")
+    assert "&amp;" in result
+    assert "<mark>" not in result
+    assert "&<mark>amp</mark>;" not in result
+
+
 async def test_search_cache_phase_serves_stale_and_rejects_expired():
     import time
 
