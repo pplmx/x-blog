@@ -112,13 +112,19 @@ export function addSafeLinkAttrs(html: string): string {
 		.replace(/<a\b([^>]*)>/gi, (match, attrs: string) => {
 			const href = attrValue(attrs, "href");
 			if (!href || !/^https?:\/\//i.test(href)) return match;
-			if (/\btarget\s*=/i.test(attrs)) return match;
+			const target = attrValue(attrs, "target");
+			// Explicit non-blank targets stay untouched; missing or _blank links
+			// open in a new tab and must never leak the opener/referrer.
+			if (target !== null && !/^\s*_blank\s*$/i.test(target)) return match;
 			const tokens = new Set((attrValue(attrs, "rel") ?? "").split(/\s+/).filter(Boolean));
-			const extra: string[] = [];
-			if (!tokens.has("noopener")) extra.push("noopener");
-			if (!tokens.has("noreferrer")) extra.push("noreferrer");
-			if (extra.length === 0) return `<a${attrs} target="_blank">`;
-			return `<a${attrs} target="_blank" rel="${[...tokens, ...extra].join(" ")}">`;
+			tokens.add("noopener");
+			tokens.add("noreferrer");
+			const needsTarget = target === null;
+			const strippedAttrs = /\brel\s*=/i.test(attrs)
+				? attrs.replace(/\s*\brel\s*=\s*("[^"]*"|'[^']*')/i, "")
+				: attrs;
+			const targetAttr = needsTarget ? ' target="_blank"' : "";
+			return `<a${strippedAttrs}${targetAttr} rel="${[...tokens].join(" ")}">`;
 		})
 		.replace(/<img\b([^>]*)>/gi, (match, attrs: string) => {
 			if (/\balt\s*=/i.test(attrs)) return match;

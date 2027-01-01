@@ -68,17 +68,14 @@ async function runSearch(q: string): Promise<void> {
 // backend's per-minute rate limit for /api/search.
 function onInput(): void {
 	if (timer) clearTimeout(timer);
+	// Every query edit invalidates any in-flight response immediately, before
+	// the debounce schedules the next request.
+	requestSeq += 1;
 	loading.value = true;
 	open.value = true;
 	activeIndex.value = -1;
 	const q = query.value.trim();
 	if (!q) {
-		// Invalidate any in-flight search: a slow response from a PREVIOUS
-		// keystroke must not repopulate the dropdown under an already-cleared
-		// box (the empty branch previously left requestSeq untouched, so the
-		// stale response committed and a reader could click a result unrelated
-		// to the query).
-		requestSeq += 1;
 		results.value = [];
 		searched.value = false;
 		loading.value = false;

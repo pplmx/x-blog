@@ -468,8 +468,9 @@ const previewHtml = computed(() => commentMarkdownToHtml(form.value.content));
 // pre code blocks it holds. highlightCode escapes its source, so installing the
 // highlighted HTML never weakens the v-html XSS guarantees.
 watch([previewing, () => form.value.content], async () => {
-	if (!previewing.value || !previewEl.value) return;
+	if (!previewing.value) return;
 	await nextTick();
+	if (!previewEl.value) return;
 	await highlightElementCodeBlocks(previewEl.value);
 });
 

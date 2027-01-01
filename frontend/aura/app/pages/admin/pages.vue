@@ -61,6 +61,7 @@ const pageImportPreview = ref<AdminPageImportPreview | null>(null);
 const pageImportError = ref<string | null>(null);
 const pageImportBusy = ref(false);
 const pageImportNotice = ref<string | null>(null);
+let pageImportPreviewSeq = 0;
 
 const editingId = ref<number | null>(null);
 
@@ -161,6 +162,7 @@ function choosePageImport() {
 }
 
 function resetPageImport() {
+	pageImportPreviewSeq += 1;
 	pageImportFile.value = null;
 	pageImportPreview.value = null;
 	pageImportError.value = null;
@@ -169,6 +171,7 @@ function resetPageImport() {
 
 async function onPageImportFile(event: Event) {
 	const file = (event.target as HTMLInputElement).files?.[0] ?? null;
+	const requestId = ++pageImportPreviewSeq;
 	pageImportFile.value = file;
 	pageImportPreview.value = null;
 	pageImportError.value = null;
@@ -176,11 +179,14 @@ async function onPageImportFile(event: Event) {
 	if (!file) return;
 	pageImportBusy.value = true;
 	try {
-		pageImportPreview.value = await previewAdminPageImport(file);
+		const preview = await previewAdminPageImport(file);
+		if (requestId !== pageImportPreviewSeq) return;
+		pageImportPreview.value = preview;
 	} catch (e) {
+		if (requestId !== pageImportPreviewSeq) return;
 		pageImportError.value = apiErrorMessage(e, t("admin.pages.importPreviewFailed"));
 	} finally {
-		pageImportBusy.value = false;
+		if (requestId === pageImportPreviewSeq) pageImportBusy.value = false;
 	}
 }
 

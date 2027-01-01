@@ -273,17 +273,6 @@ function extractImages(
 	});
 
 	const segments: Segment[] = [];
-	// Inline code spans (`` `code` ``) are stashed so a post documenting
-	// markdown — `` `![a](/x.png)` `` inside backticks — is never hijacked
-	// into a real image. Same rationale as mermaid/code/math running first (a
-	// later pass must not mangle their syntax). Restored at the end, before
-	// marked runs, so backtick code still renders as code.
-	const inlineCodes: string[] = [];
-	const codeStashed = stashed.replace(/`+[^`\n]*`+/g, (code) => {
-		inlineCodes.push(code);
-		return `<!--ic:${inlineCodes.length - 1}-->`;
-	});
-
 	// Markdown `![alt](src)` images. LINEAR-time scanning: the alternation
 	// either matches a complete image or consumes the `![` prefix via the
 	// `[^\]]*` fallback, so a run of unterminated `![` is scanned once rather
@@ -291,7 +280,7 @@ function extractImages(
 	// body hangs SSR — this runs on every post render). Balanced inner parens
 	// are kept in the src (`path_(x).png`); an optional `(src "title")` is
 	// dropped from the URL; a backslash-escaped `\!` stays literal.
-	const processed = codeStashed
+	const processed = stashed
 		.replace(
 			/(?<!\\)!\[(?:[^\]]*\]\(((?:[^()\s]|\([^()]*\))*)(?:\s+[^)]*)?\)|[^\]]*)/g,
 			(_match, src: string | undefined) => {
@@ -324,7 +313,6 @@ function extractImages(
 			});
 			return `<!--image:${key}-->`;
 		})
-		.replace(/<!--ic:(\d+)-->/g, (_m, i: string) => inlineCodes[Number(i)] ?? _m)
 		.replace(/<!--figure:(\d+)-->/g, (_m, i: string) => figures[Number(i)] ?? "");
 	return { segments, processed };
 }
@@ -597,11 +585,23 @@ export function useMarkdown(
 	// 2. Extract code blocks (before math so $ inside code is preserved)
 	const { segments: codeSegs, processed: afterCode } = extractCodeBlocks(afterMermaid, keygen);
 
+	// 2b. Stash inline code before math/images so `$x$` or `![alt](url)`
+	// inside backticks stays literal code.
+	const inlineCodes: string[] = [];
+	const afterInlineCode = afterCode.replace(/`+[^`\n]*`+/g, (code) => {
+		inlineCodes.push(code);
+		return `<!--ic:${inlineCodes.length - 1}-->`;
+	});
+
 	// 3. Extract math formulas ($$...$$ and $...$) — after code blocks so $ in code is preserved
-	const { segments: mathSegs, processed: afterMath } = extractMath(afterCode, keygen);
+	const { segments: mathSegs, processed: afterMath } = extractMath(afterInlineCode, keygen);
 
 	// 4. Extract images
-	const { segments: imageSegs, processed: afterImages } = extractImages(afterMath, keygen);
+	const { segments: imageSegs, processed: afterImagesRaw } = extractImages(afterMath, keygen);
+	const afterImages = afterImagesRaw.replace(
+		/<!--ic:(\d+)-->/g,
+		(_m, i: string) => inlineCodes[Number(i)] ?? _m,
+	);
 
 	// 5. Build the ordered segment list. Placeholders are `<!--type:key-->` comments.
 	//    We walk the processed string and split on these markers.

@@ -456,6 +456,59 @@ describe("Admin Pages Page", () => {
 			expect(wrapper.find('[data-testid="page-import-notice"]').text()).toContain("已导入为草稿。");
 		});
 
+		it("ignores a stale page import preview when another file is selected", async () => {
+			mockFetchAdminPages.mockReturnValue(mockFetchResult(mockPages));
+			let resolveFirst!: (value: unknown) => void;
+			let resolveSecond!: (value: unknown) => void;
+			mockPreviewAdminPageImport
+				.mockReturnValueOnce(
+					new Promise((resolve) => {
+						resolveFirst = resolve;
+					}),
+				)
+				.mockReturnValueOnce(
+					new Promise((resolve) => {
+						resolveSecond = resolve;
+					}),
+				);
+			const Page = await loadPage();
+			const wrapper = await mountWithSuspense(Page);
+			const input = wrapper.find('[data-testid="page-import-input"]');
+			const first = new File(["# A"], "first.md", { type: "text/markdown" });
+			const second = new File(["# B"], "second.md", { type: "text/markdown" });
+			Object.defineProperty(input.element, "files", { value: [first], configurable: true });
+			await input.trigger("change");
+			Object.defineProperty(input.element, "files", { value: [second], configurable: true });
+			await input.trigger("change");
+
+			resolveSecond({
+				title: "Second Page",
+				slug: "second-page",
+				content: "# B",
+				status: "draft",
+				language: "en",
+				translation_group: null,
+				joins_existing_translation_group: false,
+			});
+			await flushPromises();
+			expect(wrapper.find('[data-testid="page-import-preview"]').text()).toContain("Second Page");
+
+			resolveFirst({
+				title: "First Page",
+				slug: "first-page",
+				content: "# A",
+				status: "draft",
+				language: "en",
+				translation_group: null,
+				joins_existing_translation_group: false,
+			});
+			await flushPromises();
+			expect(wrapper.find('[data-testid="page-import-preview"]').text()).toContain("Second Page");
+			expect(wrapper.find('[data-testid="page-import-preview"]').text()).not.toContain(
+				"First Page",
+			);
+		});
+
 		it("surfaces page import validation failures inline", async () => {
 			mockFetchAdminPages.mockReturnValue(mockFetchResult(mockPages));
 			mockPreviewAdminPageImport.mockRejectedValue({ status: 422 });

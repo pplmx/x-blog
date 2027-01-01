@@ -145,6 +145,38 @@ describe("HeaderSearch", () => {
 		expect(wrapper.find(".text-red-600").exists()).toBe(false);
 	});
 
+	it("invalidates an in-flight response as soon as the query changes", async () => {
+		vi.useFakeTimers();
+		let resolveFirst!: (v: unknown) => void;
+		let calls = 0;
+		const { wrapper } = mountHeaderSearch(() => {
+			calls += 1;
+			if (calls === 1) {
+				return new Promise((res) => {
+					resolveFirst = res;
+				});
+			}
+			return Promise.resolve({
+				items: [{ ...mockSearchResponse.items[0], id: 2, title: "Newer Query", slug: "newer" }],
+				pagination: mockSearchResponse.pagination,
+			});
+		});
+		const input = wrapper.find('input[role="combobox"]');
+		await input.setValue("a");
+		await vi.advanceTimersByTimeAsync(300);
+		await flushPromises();
+
+		await input.setValue("ab");
+		resolveFirst(mockSearchResponse);
+		await flushPromises();
+		expect(wrapper.text()).not.toContain("Nuxt Guide");
+
+		await vi.advanceTimersByTimeAsync(300);
+		await flushPromises();
+		expect(wrapper.text()).toContain("Newer Query");
+		vi.useRealTimers();
+	});
+
 	it("does not repopulate stale results after the query is cleared mid-flight ", async () => {
 		// Clearing the box while a previous keystroke's search is in flight must
 		// invalidate it: the empty branch used to leave requestSeq untouched, so

@@ -11,15 +11,19 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 // Mock the API module before importing the component.
-const { mockCreateComment, mockSuggest } = vi.hoisted(() => ({
+const { mockCreateComment, mockSuggest, mockHighlightElementCodeBlocks } = vi.hoisted(() => ({
 	mockCreateComment: vi.fn(),
 	mockSuggest: vi.fn(),
+	mockHighlightElementCodeBlocks: vi.fn(),
 }));
 vi.mock("~~/api/public/comments", () => ({
 	createComment: mockCreateComment,
 }));
 vi.mock("~~/api/public/readers", () => ({
 	suggestMentionReaders: mockSuggest,
+}));
+vi.mock("~~/composables/useCodeHighlight", () => ({
+	highlightElementCodeBlocks: mockHighlightElementCodeBlocks,
 }));
 
 import CommentForm from "~~/components/CommentForm.vue";
@@ -34,6 +38,8 @@ async function mountCommentForm({
 	quote?: string | null;
 } = {}) {
 	mockCreateComment.mockReset();
+	mockHighlightElementCodeBlocks.mockReset();
+	mockHighlightElementCodeBlocks.mockResolvedValue(undefined);
 	if (submitResult === "success") {
 		mockCreateComment.mockResolvedValue({});
 	} else {
@@ -706,6 +712,17 @@ describe("Markdown live preview ", () => {
 		// pipeline and must already exist).
 		expect(preview.find("pre code.language-ts").exists()).toBe(true);
 		expect(preview.find("pre code.language-ts").text()).toContain("const x = 1;");
+	});
+
+	it("highlights fenced code blocks when the preview panel first mounts", async () => {
+		const wrapper = await mountCommentForm();
+		await (wrapper.find("textarea") as any).setValue("```ts\nconst x = 1;\n```");
+		await wrapper.find('button[role="tab"][data-tab="preview"]').trigger("click");
+		await flushPromises();
+
+		expect(mockHighlightElementCodeBlocks).toHaveBeenCalledTimes(1);
+		const highlighted = mockHighlightElementCodeBlocks.mock.calls[0]?.[0] as HTMLElement;
+		expect(highlighted.classList.contains("comment-preview")).toBe(true);
 	});
 
 	it("keeps the draft in the textarea when toggling back to Write", async () => {

@@ -541,7 +541,26 @@ describe("API proxy request bodies", () => {
 		expect(mockFetchRaw).not.toHaveBeenCalled();
 	});
 
-	it("allow a ≤6MB upload body through to the backend", async () => {
+	it("allows large backup restore and preview JSON bodies beyond 6MB", async () => {
+		const handler = await loadHandler();
+		for (const path of ["admin/backup/restore", "admin/backup/preview"]) {
+			vi.stubGlobal("getRouterParam", (_event: any, param: string) =>
+				param === "path" ? path : "",
+			);
+			vi.stubGlobal("getMethod", () => "POST");
+			vi.stubGlobal("getRequestHeader", (_event: any, name: string) =>
+				name === "content-length" ? "7000000" : "application/json",
+			);
+			vi.stubGlobal("readRawBody", vi.fn().mockResolvedValue(`{"snapshot":"${path}"}`));
+
+			await handler({});
+			const [url, options] = mockFetchRaw.mock.calls.at(-1) as [string, { body: unknown }];
+			expect(url).toBe(`${backendUrl}/api/${path}`);
+			expect(options.body).toBe(`{"snapshot":"${path}"}`);
+		}
+	});
+
+	it("allows a ≤6MB upload body through to the backend", async () => {
 		const handler = await loadHandler();
 		vi.stubGlobal("getMethod", () => "POST");
 		// multipart upload under the cap: content-length ~3MB, content-type

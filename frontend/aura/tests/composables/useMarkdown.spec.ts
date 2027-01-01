@@ -128,6 +128,17 @@ describe("useMarkdown features", () => {
 		expect(r.segments[1].type).toBe("code");
 	});
 
+	it("does not extract inline math inside inline code spans", () => {
+		const r = useMarkdown("Inline `$x$` and `$$a^2$$` stay code.");
+		expect(r.segments.some((s) => s.type === "math")).toBe(false);
+		const html = r.segments
+			.filter((s): s is Extract<(typeof r.segments)[number], { type: "html" }> => s.type === "html")
+			.map((s) => s.html)
+			.join("");
+		expect(html).toContain("<code>$x$</code>");
+		expect(html).toContain("<code>$$a^2$$</code>");
+	});
+
 	it("does not extract $ inside code blocks as math", () => {
 		const r = useMarkdown("```js\nconst price = $100;\n```\n\nMath: $x^2$");
 		expect(r.segments.some((s) => s.type === "code")).toBe(true);
@@ -366,6 +377,18 @@ describe("addSafeLinkAttrs ", () => {
 			'<a target="_self" href="https://example.com">x</a>',
 		);
 		expect(addSafeLinkAttrs("<a href='https://example.com'>x</a>")).toContain('target="_blank"');
+	});
+
+	it("adds noopener noreferrer to author-supplied target=_blank links", () => {
+		const result = addSafeLinkAttrs('<a href="https://example.com" target="_blank">x</a>');
+		expect(result).toContain('target="_blank"');
+		expect(result.match(/target=/g)).toHaveLength(1);
+		expect(result).toContain('rel="noopener noreferrer"');
+		const merged = addSafeLinkAttrs(
+			'<a href="https://example.com" target="_blank" rel="nofollow">x</a>',
+		);
+		expect(merged.match(/\brel=/g)).toHaveLength(1);
+		expect(merged).toContain('rel="nofollow noopener noreferrer"');
 	});
 
 	it("adds a decorative alt to images missing one, leaving existing alt intact", () => {
