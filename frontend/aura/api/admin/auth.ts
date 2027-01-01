@@ -42,11 +42,21 @@ export function setupAdmin2FA(): Promise<Schema<"AdminTwoFactorSetupResponse">> 
 export function changeAdminPassword(
 	currentPassword: string,
 	newPassword: string,
+	code?: string,
+	stepUpToken?: string,
 ): Promise<Schema<"MessageResponse">> {
+	const body: {
+		current_password: string;
+		new_password: string;
+		code?: string;
+		step_up_token?: string;
+	} = { current_password: currentPassword, new_password: newPassword };
+	if (code?.trim()) body.code = code.trim();
+	if (stepUpToken) body.step_up_token = stepUpToken;
 	return command<Schema<"MessageResponse">>("/api/admin/password", {
 		method: "POST",
 		headers: adminJsonHeaders(),
-		body: { current_password: currentPassword, new_password: newPassword },
+		body,
 	});
 }
 

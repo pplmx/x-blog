@@ -151,12 +151,12 @@ export function useAdminPostPersistence(options: AdminPostPersistenceOptions) {
 		}, AUTOSAVE_DEBOUNCE_MS);
 	}
 
-	async function runAutosave(): Promise<void> {
+	async function runAutosave(force = false): Promise<void> {
 		if (autosaveInFlight) {
 			autosaveQueued = true;
 			return;
 		}
-		if (isSubmitting.value || options.isNotifying.value) return;
+		if (isSubmitting.value || (options.isNotifying.value && !force)) return;
 		if (!isDirty.value) return;
 
 		const startedSnapshot = snapshot();
@@ -291,6 +291,13 @@ export function useAdminPostPersistence(options: AdminPostPersistenceOptions) {
 		try {
 			if (shouldWaitForAutosaveBeforeAction()) {
 				await waitForAutosaveIdle();
+			}
+			if (shouldWaitForAutosaveBeforeAction()) {
+				// The bounded wait timed out while an older autosave is still in
+				// flight — saving now would allow that stale write to land after
+				// this newer snapshot.
+				submitError.value = t("admin.postEdit.autoSaveBusy");
+				return;
 			}
 			// Cancel any debounced autosave that has not fired: the manual save
 			// below becomes the authoritative write for this snapshot.

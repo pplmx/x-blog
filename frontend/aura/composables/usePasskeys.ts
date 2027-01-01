@@ -1,10 +1,12 @@
 import {
 	type AdminPasskey,
 	beginAdminPasskeyLogin,
+	beginAdminPasskeyLogin2FA,
 	beginAdminPasskeyRegistration,
 	beginAdminPasskeyStepUp,
 	type PasskeyLoginResult,
 	verifyAdminPasskeyLogin,
+	verifyAdminPasskeyLogin2FA,
 	verifyAdminPasskeyRegistration,
 	verifyAdminPasskeyStepUp,
 } from "~~/api/admin/passkeys";
@@ -202,4 +204,11 @@ export async function loginWithPasskey(
 			? await getPasskeyAssertion(options, requestOptions)
 			: await getPasskeyAssertion(options);
 	return verifyAdminPasskeyLogin(challenge_id, assertion);
+}
+
+export async function loginWithPasskey2FA(mfaToken: string): Promise<PasskeyLoginResult> {
+	if (!passkeysSupported()) throw new Error("PASSKEYS_UNSUPPORTED");
+	const { challenge_id, options } = await beginAdminPasskeyLogin2FA(mfaToken);
+	const assertion = await getPasskeyAssertion(options);
+	return verifyAdminPasskeyLogin2FA(mfaToken, challenge_id, assertion);
 }

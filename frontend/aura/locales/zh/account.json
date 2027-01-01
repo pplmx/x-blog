@@ -53,9 +53,11 @@
 			"newEmailLabel": "新邮箱",
 			"newEmailPlaceholder": "you@newexample.com",
 			"currentPasswordLabel": "当前密码",
+			"codeLabel": "验证器或恢复码",
 			"request": "发送验证链接",
 			"success": "验证链接已发送——请查收新邮箱，并在 60 分钟内打开（完成前当前邮箱仍可正常登录）。",
 			"wrongPassword": "当前密码不正确",
+			"wrongCode": "验证码不正确，请输入当前验证器或恢复码。",
 			"taken": "该邮箱已被其他账号使用",
 			"same": "这就是你的当前邮箱——请填写想要换成的地址",
 			"failed": "发送失败，请稍后再试"
@@ -65,11 +67,13 @@
 			"currentLabel": "当前密码",
 			"newLabel": "新密码",
 			"confirmLabel": "确认新密码",
+			"codeLabel": "验证器或恢复码",
 			"tooShort": "新密码至少 8 位",
 			"mismatch": "两次输入的新密码不一致",
 			"change": "修改密码",
 			"success": "密码已修改，已将其他设备登出",
 			"wrongCurrent": "当前密码不正确",
+			"wrongCode": "验证码不正确，请输入当前验证器或恢复码。",
 			"failed": "修改失败，请稍后再试"
 		},
 		"devices": {

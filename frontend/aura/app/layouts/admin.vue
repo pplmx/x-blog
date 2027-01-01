@@ -8,6 +8,7 @@
 -->
 <script setup lang="ts">
 import { changeAdminPassword } from "~~/api/admin/auth";
+import { stepUpAdminPasskey } from "~~/composables/usePasskeys";
 import { useAdminAuth } from "~~/composables/useAdminAuth";
 import { useTheme } from "~~/composables/useTheme";
 import { experimentEnabled } from "~~/utils/experiments";
@@ -146,6 +147,8 @@ onMounted(() => {
 
 const showPasswordModal = ref(false);
 const passwordForm = ref({ current_password: "", new_password: "", confirm: "" });
+const passwordCode = ref("");
+const passwordNeedsCode = ref(false);
 const passwordError = ref<string | null>(null);
 const passwordSuccess = ref(false);
 const passwordBusy = ref(false);
@@ -165,6 +168,8 @@ watch(showPasswordModal, (open) => {
 	if (!open) return;
 	passwordError.value = null;
 	passwordSuccess.value = false;
+	passwordCode.value = "";
+	passwordNeedsCode.value = false;
 	passwordFocusReturn =
 		document.activeElement instanceof HTMLElement ? document.activeElement : null;
 	nextTick(() => passwordCurrentInput.value?.focus());
@@ -209,6 +214,24 @@ function onPasswordKeydown(e: KeyboardEvent) {
 	}
 }
 
+function adminPasswordErrorText(err: unknown): string {
+	const e = err as
+		| {
+				data?: { detail?: unknown; error?: { message?: unknown } };
+				response?: { _data?: { detail?: unknown; error?: { message?: unknown } } };
+		  }
+		| undefined;
+	for (const value of [
+		e?.data?.error?.message,
+		e?.data?.detail,
+		e?.response?._data?.error?.message,
+		e?.response?._data?.detail,
+	]) {
+		if (typeof value === "string" && value) return value;
+	}
+	return "";
+}
+
 async function handleChangePassword() {
 	passwordError.value = null;
 	passwordSuccess.value = false;
@@ -223,12 +246,35 @@ async function handleChangePassword() {
 	}
 	passwordBusy.value = true;
 	try {
-		// Through the shared admin command transport so a session-expired 401
-		// drops the token and routes to /admin/login?next= like every other
-		// admin action instead of stranding the operator on a dead password form.
-		await changeAdminPassword(passwordForm.value.current_password, passwordForm.value.new_password);
+		const request = (stepUpToken?: string) =>
+			changeAdminPassword(
+				passwordForm.value.current_password,
+				passwordForm.value.new_password,
+				passwordNeedsCode.value ? passwordCode.value.trim() : undefined,
+				stepUpToken,
+			);
+		try {
+			// Through the shared admin command transport so a session-expired 401
+			// drops the token and routes to /admin/login?next= like every other
+			// admin action instead of stranding the operator on a dead password form.
+			await request();
+		} catch (err) {
+			const message = adminPasswordErrorText(err).toLowerCase();
+			if (message.includes("passkey verification required")) {
+				const token = await stepUpAdminPasskey();
+				await request(token);
+			} else if (message.includes("invalid authentication code") && !passwordNeedsCode.value) {
+				passwordNeedsCode.value = true;
+				passwordError.value = t("admin.password.codeRequired");
+				return;
+			} else {
+				throw err;
+			}
+		}
 		passwordSuccess.value = true;
 		passwordForm.value = { current_password: "", new_password: "", confirm: "" };
+		passwordCode.value = "";
+		passwordNeedsCode.value = false;
 		// Tracked + cleared on unmount (sweep, same class as every
 		// other flash one-shot): the layout is long-lived so the window is
 		// small, but a captured timer firing after teardown (or a second change
@@ -239,13 +285,13 @@ async function handleChangePassword() {
 			closePasswordModal();
 		}, 1500);
 	} catch (err) {
-		const detail = (err as { data?: { detail?: string } } | undefined)?.data?.detail;
+		const detail = adminPasswordErrorText(err);
 		const status =
 			(err as { response?: { status?: number }; statusCode?: number } | undefined)?.response
 				?.status ?? (err as { statusCode?: number } | undefined)?.statusCode;
 		const isHttpError =
 			typeof status === "number" || (err instanceof Error && err.name === "FetchError");
-		if (typeof detail === "string" && detail) passwordError.value = detail;
+		if (detail) passwordError.value = detail;
 		else if (isHttpError) passwordError.value = "Failed to change password";
 		else if (err instanceof Error) passwordError.value = err.message;
 		else passwordError.value = t("admin.password.failed");
@@ -592,6 +638,22 @@ onBeforeUnmount(() => {
 							/>
 						</div>
 
+						<div v-if="passwordNeedsCode">
+							<label
+								for="admin-password-code"
+								class="text-sm font-medium text-gray-700 dark:text-gray-300 block mb-1"
+								>{{ t("admin.password.code") }}</label
+							>
+							<input
+								id="admin-password-code"
+								v-model="passwordCode"
+								type="text"
+								inputmode="numeric"
+								autocomplete="one-time-code"
+								required
+								class="w-full px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+							/>
+						</div>
 						<div v-if="passwordError" class="text-sm text-red-700 dark:text-red-300">
 							{{ passwordError }}
 						</div>

@@ -112,24 +112,32 @@ function clearMetadataStatus(item: UploadFileInfo) {
 async function saveMetadata(item: UploadFileInfo) {
 	if (metadataSaving.value.has(item.url)) return;
 	const draft = metadataDraft(item);
+	const submitted = { alt_text: draft.alt_text, caption: draft.caption };
 	metadataSaving.value.add(item.url);
 	metadataErrors[item.url] = null;
 	metadataSavedUrls.value.delete(item.url);
 	try {
 		const response = await updateAdminMediaMetadata(item, {
-			alt_text: draft.alt_text,
-			caption: draft.caption,
+			alt_text: submitted.alt_text,
+			caption: submitted.caption,
 		});
 		const saved: Partial<MediaMetadata> = response ?? {};
 		const next = {
-			alt_text: saved.alt_text ?? draft.alt_text.trim(),
-			caption: saved.caption ?? draft.caption.trim(),
+			alt_text: saved.alt_text ?? submitted.alt_text.trim(),
+			caption: saved.caption ?? submitted.caption.trim(),
 		};
 		savedMetadata[item.url] = { ...next };
-		metadataDrafts[item.url] = { ...next };
 		item.alt_text = next.alt_text;
 		item.caption = next.caption;
-		metadataSavedUrls.value.add(item.url);
+		const current = metadataDrafts[item.url];
+		if (
+			current &&
+			current.alt_text === submitted.alt_text &&
+			current.caption === submitted.caption
+		) {
+			metadataDrafts[item.url] = { ...next };
+			metadataSavedUrls.value.add(item.url);
+		}
 	} catch (e) {
 		metadataErrors[item.url] = apiErrorMessage(e, t("admin.media.metadataSaveFailed"));
 	} finally {

@@ -9,7 +9,11 @@ import { adminLogin2FA } from "~~/api/admin/auth";
 import { getCurrentAdmin } from "~~/api/admin/users";
 import { adminLoginRequest, useAdminAuth } from "~~/composables/useAdminAuth";
 import { useConditionalPasskey } from "~~/composables/useConditionalPasskey";
-import { isPasskeyCancellation, loginWithPasskey } from "~~/composables/usePasskeys";
+import {
+	isPasskeyCancellation,
+	loginWithPasskey,
+	loginWithPasskey2FA,
+} from "~~/composables/usePasskeys";
 import { useAdminTitle } from "~~/composables/useSeo";
 import { getSafeStorage, writeStoredValue } from "~~/utils/safeStorage";
 
@@ -27,6 +31,8 @@ const isPending = ref(false);
 const twoFactorStep = ref(false);
 const mfaToken = ref("");
 const twoFactorCode = ref("");
+const totpAvailable = ref(true);
+const twoFactorPasskeyAvailable = ref(false);
 const passkeyPending = ref(false);
 let conditionalAccessToken: string | null = null;
 const {
@@ -98,6 +104,9 @@ async function handleLogin() {
 			mfaToken.value = data.value.mfa_token;
 			twoFactorStep.value = true;
 			twoFactorCode.value = "";
+			totpAvailable.value = data.value.totp_available !== false;
+			twoFactorPasskeyAvailable.value =
+				data.value.passkey_available === true && passkeyAvailable.value;
 			return;
 		}
 
@@ -151,6 +160,26 @@ async function completeLogin(accessToken: string) {
 	await navigateTo(postLoginTarget.value, { replace: true });
 }
 
+async function handleTwoFactorPasskey() {
+	if (isPending.value || passkeyPending.value || !mfaToken.value) return;
+	error.value = null;
+	passkeyPending.value = true;
+	try {
+		const result = await loginWithPasskey2FA(mfaToken.value);
+		if (result.access_token) {
+			await completeLogin(result.access_token);
+		} else {
+			error.value = t("admin.login.errors.passkeyFailed");
+		}
+	} catch (err) {
+		error.value = isPasskeyCancellation(err)
+			? t("admin.login.errors.passkeyCancelled")
+			: t("admin.login.errors.passkeyFailed");
+	} finally {
+		passkeyPending.value = false;
+	}
+}
+
 async function handleTwoFactorLogin() {
 	if (isPending.value || !mfaToken.value || !twoFactorCode.value) return;
 	error.value = null;
@@ -173,6 +202,8 @@ function cancelTwoFactor() {
 	twoFactorStep.value = false;
 	mfaToken.value = "";
 	twoFactorCode.value = "";
+	totpAvailable.value = true;
+	twoFactorPasskeyAvailable.value = false;
 	error.value = null;
 }
 </script>
@@ -295,7 +326,7 @@ function cancelTwoFactor() {
 				<p class="text-sm text-gray-600 dark:text-gray-300">
 					{{ t("admin.login.twoFactorSubtitle") }}
 				</p>
-				<div>
+				<div v-if="totpAvailable">
 					<label
 						for="admin-two-factor-code"
 						class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
@@ -320,6 +351,7 @@ function cancelTwoFactor() {
 					<p class="text-sm text-red-600 dark:text-red-400">{{ error }}</p>
 				</div>
 				<button
+					v-if="totpAvailable"
 					type="submit"
 					:disabled="isPending || !twoFactorCode"
 					class="w-full py-3 px-4 bg-gradient-to-r from-blue-500 to-indigo-500 text-white rounded-xl font-medium hover:from-blue-600 hover:to-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-md shadow-blue-500/20"
@@ -329,6 +361,23 @@ function cancelTwoFactor() {
 						{{ t("admin.login.verifying") }}
 					</span>
 					<span v-else>{{ t("admin.login.verify") }}</span>
+				</button>
+				<button
+					v-if="twoFactorPasskeyAvailable"
+					type="button"
+					data-testid="admin-passkey-2fa"
+					:disabled="isPending || passkeyPending"
+					class="w-full py-3 px-4 rounded-xl border border-gray-200 dark:border-gray-600 text-gray-700 dark:text-gray-200 font-medium hover:border-blue-500 hover:text-blue-600 dark:hover:text-blue-300 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+					@click="handleTwoFactorPasskey"
+				>
+					<span v-if="passkeyPending" class="flex items-center justify-center gap-2">
+						<Icon icon="lucide:loader-2" class="w-4 h-4 animate-spin" />
+						{{ t("admin.login.passkeyLoggingIn") }}
+					</span>
+					<span v-else class="flex items-center justify-center gap-2">
+						<Icon icon="lucide:fingerprint" class="w-4 h-4" />
+						{{ t("admin.login.passkeyVerify") }}
+					</span>
 				</button>
 				<button
 					type="button"

@@ -79,6 +79,26 @@ export function deleteAdminPasskey(
 	});
 }
 
+export function beginAdminPasskeyLogin2FA(mfaToken: string): Promise<PasskeyOptionsResponse> {
+	return command<PasskeyOptionsResponse>("/api/admin/passkeys/login/2fa/options", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: { mfa_token: mfaToken },
+	});
+}
+
+export function verifyAdminPasskeyLogin2FA(
+	mfaToken: string,
+	challengeId: string,
+	credential: Record<string, unknown>,
+): Promise<PasskeyLoginResult> {
+	return command<PasskeyLoginResult>("/api/admin/passkeys/login/2fa/verify", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: { mfa_token: mfaToken, challenge_id: challengeId, credential },
+	});
+}
+
 export function beginAdminPasskeyStepUp(): Promise<PasskeyOptionsResponse> {
 	return command<PasskeyOptionsResponse>("/api/admin/passkeys/step-up/options", {
 		method: "POST",

@@ -11,6 +11,7 @@
 		"login": "Sign in",
 		"or": "or",
 		"passkeyLogin": "Sign in with a passkey",
+		"passkeyVerify": "Verify with a passkey",
 		"passkeyLoggingIn": "Waiting for passkey...",
 		"backToBlog": "Back to blog home",
 		"errors": {

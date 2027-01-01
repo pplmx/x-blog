@@ -53,9 +53,11 @@
 			"newEmailLabel": "New email",
 			"newEmailPlaceholder": "you@newexample.com",
 			"currentPasswordLabel": "Current password",
+			"codeLabel": "Authenticator or recovery code",
 			"request": "Send verification link",
 			"success": "Verification link sent — check the new address's inbox and open it within 60 minutes (your current email keeps working until you do).",
 			"wrongPassword": "Current password is incorrect",
+			"wrongCode": "That code isn't right. Enter the current authenticator or recovery code.",
 			"taken": "That email is already used by another account",
 			"same": "That's already your current email — pick an address you want to switch to",
 			"failed": "Couldn't send the link — please try again"
@@ -65,11 +67,13 @@
 			"currentLabel": "Current password",
 			"newLabel": "New password",
 			"confirmLabel": "Confirm new password",
+			"codeLabel": "Authenticator or recovery code",
 			"tooShort": "New password must be at least 8 characters",
 			"mismatch": "The new passwords don't match",
 			"change": "Change password",
 			"success": "Password changed — other devices have been signed out",
 			"wrongCurrent": "Current password is incorrect",
+			"wrongCode": "That code isn't right. Enter the current authenticator or recovery code.",
 			"failed": "Couldn't change the password — please try again"
 		},
 		"devices": {

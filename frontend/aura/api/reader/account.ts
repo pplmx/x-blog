@@ -113,6 +113,7 @@ export function setReaderLocale(locale: "en" | "zh"): Promise<Schema<"ReaderLoca
 export function changeReaderPassword(body: {
 	current_password: string;
 	new_password: string;
+	code?: string;
 	step_up_token?: string;
 }): Promise<ReaderLoginResponse> {
 	return command<ReaderLoginResponse>("/api/reader/me/password", {

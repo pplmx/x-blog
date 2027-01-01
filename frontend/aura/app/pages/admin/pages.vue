@@ -250,7 +250,24 @@ async function exportPage(p: AdminPageDetail) {
 	}
 }
 
+let editingBaseline = "";
+
+function editingIsDirty(): boolean {
+	if (editingId.value === null || !editingForm.value) return false;
+	return JSON.stringify(editingForm.value) !== editingBaseline;
+}
+
+function confirmDiscardEditing(): boolean {
+	if (!editingIsDirty()) return true;
+	return typeof window !== "undefined" && typeof window.confirm === "function"
+		? window.confirm(t("admin.pages.confirmDiscard"))
+		: true;
+}
+
 function startEdit(p: AdminPageDetail) {
+	if (editingId.value !== null && editingId.value !== p.id && !confirmDiscardEditing()) {
+		return;
+	}
 	editingId.value = p.id;
 	editingForm.value = {
 		title: p.title,
@@ -259,6 +276,7 @@ function startEdit(p: AdminPageDetail) {
 		published: p.published,
 		language: p.language ?? "zh",
 	};
+	editingBaseline = JSON.stringify(editingForm.value);
 	translationError.value = null;
 	linkTranslationSlug.value = "";
 }
@@ -266,7 +284,9 @@ function startEdit(p: AdminPageDetail) {
 /** Abandon an in-progress edit. A mis-clicked Edit must not trap the operator
  * into committing or deleting — Cancel (and Escape) restores the row. */
 function cancelEdit() {
+	if (!confirmDiscardEditing()) return;
 	editingId.value = null;
+	editingBaseline = "";
 	translationError.value = null;
 	linkTranslationSlug.value = "";
 }

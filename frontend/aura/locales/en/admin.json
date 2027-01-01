@@ -70,7 +70,10 @@
 			"minLength": "Password must be at least 8 characters",
 			"mismatch": "The two passwords do not match",
 			"failed": "Failed to change password",
-			"saving": "Saving…"
+			"saving": "Saving…",
+			"code": "Authenticator or recovery code",
+			"codeRequired": "Enter your authentication code to change the password",
+			"wrongCode": "Invalid authentication or recovery code"
 		},
 		"moderationPush": {
 			"label": "Comment moderation alerts",
@@ -161,6 +164,7 @@
 			}
 		},
 		"pages": {
+			"confirmDiscard": "You have unsaved page edits. Discard them?",
 			"seoTitle": "Pages",
 			"title": "Static pages",
 			"summary": "{n} page(s)",

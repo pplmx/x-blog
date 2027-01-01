@@ -144,6 +144,11 @@ async function copyPreviewLink() {
 	previewLinkFailed.value = false;
 	previewLinkLoading.value = true;
 	try {
+		if (!(await ensureSavedForPostAction())) {
+			previewLinkFailed.value = true;
+			previewLinkMessage.value = t("admin.postEdit.previewLinkFailed");
+			return;
+		}
 		const link = await createPostPreviewLink(id);
 		const copied = await copyToClipboard(new URL(link.path, window.location.origin).toString());
 		if (!copied) throw new Error("clipboard unavailable");
@@ -359,37 +364,32 @@ watch(
  * pipeline first and only broadcast if the save actually landed (deep-dive).
  */
 async function handleNotify() {
-	// Single-flight: the flush below awaits autosave, and without a top-of-
-	// function guard a double-click in that window would run TWO broadcasts to
-	// every subscriber. The button's :disabled only paints on the next render.
+	// Single-flight: set the guard BEFORE the autosave flush awaits so a
+	// double-click cannot run two broadcasts. The forced flush bypasses the
+	// autosave suppress check while still keeping other autosaves suppressed.
 	if (isNotifying.value) return;
 	if (!formData.value.published) return;
 	notifyMessage.value = null;
-	// A published post without a slug can't be deep-linked; say so instead of
-	// silently no-oping (deep-dive finding).
 	if (!formData.value.slug) {
 		notifyFailed.value = true;
 		notifyMessage.value = t("admin.postEdit.notifyRequiresSlug");
 		return;
 	}
-	// Flush unsaved edits BEFORE broadcasting: a notify is a broadcast to every
-	// subscriber, so it must never send the in-memory draft (unsaved title/body
-	// or a slug that has not been persisted — the push would deep-link to a 404).
-	if (isDirty.value) {
-		if (shouldWaitForAutosaveBeforeAction()) {
-			await waitForAutosaveIdle();
-		}
-		await runAutosave();
-		if (isDirty.value) {
-			// The flush didn't land (network blip / 422) — notifying now would
-			// broadcast unsaved content. Refuse and surface the failure instead.
-			notifyFailed.value = true;
-			notifyMessage.value = t("admin.postEdit.notifyRequiresSave");
-			return;
-		}
-	}
 	isNotifying.value = true;
 	try {
+		// Flush unsaved edits BEFORE broadcasting: a notify is a broadcast to every
+		// subscriber, so it must never send the in-memory draft.
+		if (isDirty.value) {
+			if (shouldWaitForAutosaveBeforeAction()) {
+				await waitForAutosaveIdle();
+			}
+			await runAutosave(true);
+			if (isDirty.value) {
+				notifyFailed.value = true;
+				notifyMessage.value = t("admin.postEdit.notifyRequiresSave");
+				return;
+			}
+		}
 		await notifyPushSubscribers({
 			title: formData.value.title || t("admin.postEdit.notifyFallbackTitle"),
 			body: formData.value.excerpt || "",

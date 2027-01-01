@@ -11,6 +11,7 @@
 		"login": "登录",
 		"or": "或",
 		"passkeyLogin": "使用 Passkey 登录",
+		"passkeyVerify": "使用 Passkey 验证",
 		"passkeyLoggingIn": "等待 Passkey 验证...",
 		"backToBlog": "返回博客首页",
 		"errors": {

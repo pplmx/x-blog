@@ -70,7 +70,10 @@
 			"minLength": "密码至少 8 位",
 			"mismatch": "两次输入的密码不一致",
 			"failed": "修改密码失败",
-			"saving": "保存中…"
+			"saving": "保存中…",
+			"code": "验证器或恢复码",
+			"codeRequired": "请输入验证码后再修改密码",
+			"wrongCode": "验证码或恢复码无效"
 		},
 		"moderationPush": {
 			"label": "新评论待审核通知",
@@ -161,6 +164,7 @@
 			}
 		},
 		"pages": {
+			"confirmDiscard": "页面有未保存的修改，确定放弃吗？",
 			"seoTitle": "静态页面",
 			"title": "静态页面",
 			"summary": "共 {n} 个页面",

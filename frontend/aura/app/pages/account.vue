@@ -88,10 +88,10 @@ useSeo(() => ({
 }));
 
 /* Password -------------------------------------------------------------- */
-const pw = ref({ current: "", next: "", confirm: "" });
-const passwordState = ref<"idle" | "busy" | "success" | "wrong" | "mismatch" | "short" | "failed">(
-	"idle",
-);
+const pw = ref({ current: "", next: "", confirm: "", code: "" });
+const passwordState = ref<
+	"idle" | "busy" | "success" | "wrong" | "wrongCode" | "mismatch" | "short" | "failed"
+>("idle");
 // The backend's specific reason on the generic "failed" bucket.
 const passwordFailedMessage = ref("");
 
@@ -114,23 +114,24 @@ async function submitPassword() {
 	}
 	passwordState.value = "busy";
 	try {
+		const code = reader.value?.two_factor_enabled ? pw.value.code.trim() : "";
+		const body = {
+			current_password: pw.value.current,
+			new_password: next,
+			...(code ? { code } : {}),
+		};
+		const request = (stepUpToken?: string) =>
+			changeReaderPassword(stepUpToken ? { ...body, step_up_token: stepUpToken } : body);
 		let session: Awaited<ReturnType<typeof changeReaderPassword>>;
 		try {
-			session = await changeReaderPassword({
-				current_password: pw.value.current,
-				new_password: next,
-			});
+			session = await request();
 		} catch (err) {
 			if (
 				statusOf(err) === 401 &&
 				errorMessageText(err).includes("passkey verification required")
 			) {
 				const stepUpToken = await stepUpReaderPasskey();
-				session = await changeReaderPassword({
-					current_password: pw.value.current,
-					new_password: next,
-					step_up_token: stepUpToken,
-				});
+				session = await request(stepUpToken);
 			} else {
 				throw err;
 			}
@@ -138,7 +139,7 @@ async function submitPassword() {
 		// The version bump invalidates the stored token — persist the fresh one
 		// so this session stays signed in while other devices are signed out.
 		updateToken(session);
-		pw.value = { current: "", next: "", confirm: "" };
+		pw.value = { current: "", next: "", confirm: "", code: "" };
 		passwordState.value = "success";
 	} catch (err) {
 		// /me/password 401s twice: an expired/revoked token (auth dependency —
@@ -146,7 +147,13 @@ async function submitPassword() {
 		// current password was wrong) and an incorrect current password (a
 		// form-level error). isStaleSession distinguishes them by detail.
 		if (handleStaleSession(err)) return;
-		passwordState.value = statusOf(err) === 401 ? "wrong" : "failed";
+		const text = errorMessageText(err);
+		passwordState.value =
+			statusOf(err) === 401
+				? text.includes("authentication code")
+					? "wrongCode"
+					: "wrong"
+				: "failed";
 		// Surface the backend's reason (e.g. a rate-limit wait) on the generic
 		// failed bucket instead of the fallback alone.
 		passwordFailedMessage.value = apiErrorMessage(err, t("account.password.failed"));
@@ -154,8 +161,10 @@ async function submitPassword() {
 }
 
 /* Email change -------------------------------------- */
-const em = ref({ newEmail: "", current: "" });
-const emailState = ref<"idle" | "busy" | "success" | "wrong" | "taken" | "same" | "failed">("idle");
+const em = ref({ newEmail: "", current: "", code: "" });
+const emailState = ref<
+	"idle" | "busy" | "success" | "wrong" | "wrongCode" | "taken" | "same" | "failed"
+>("idle");
 
 async function submitEmailChange() {
 	// Re-entry guard, mirroring submitPassword: `busy` disables the submit
@@ -166,11 +175,28 @@ async function submitEmailChange() {
 	if (!em.value.newEmail.trim() || !em.value.current) return;
 	emailState.value = "busy";
 	try {
-		await requestEmailChange({
+		const code = reader.value?.two_factor_enabled ? em.value.code.trim() : "";
+		const body = {
 			new_email: em.value.newEmail.trim(),
 			current_password: em.value.current,
-		});
-		em.value = { newEmail: "", current: "" };
+			...(code ? { code } : {}),
+		};
+		const request = (stepUpToken?: string) =>
+			requestEmailChange(stepUpToken ? { ...body, step_up_token: stepUpToken } : body);
+		try {
+			await request();
+		} catch (err) {
+			if (
+				statusOf(err) === 401 &&
+				errorMessageText(err).includes("passkey verification required")
+			) {
+				const stepUpToken = await stepUpReaderPasskey();
+				await request(stepUpToken);
+			} else {
+				throw err;
+			}
+		}
+		em.value = { newEmail: "", current: "", code: "" };
 		emailState.value = "success";
 	} catch (err) {
 		// Same dual-401 as the password change: an expired/revoked token (auth
@@ -179,8 +205,10 @@ async function submitEmailChange() {
 		// password (a form-level error). isStaleSession tells them apart.
 		if (handleStaleSession(err)) return;
 		const status = statusOf(err);
-		if (status === 401) emailState.value = "wrong";
-		else if (status === 409) emailState.value = "taken";
+		const text = errorMessageText(err);
+		if (status === 401) {
+			emailState.value = text.includes("authentication code") ? "wrongCode" : "wrong";
+		} else if (status === 409) emailState.value = "taken";
 		else if (status === 400) emailState.value = "same";
 		else emailState.value = "failed";
 	}
@@ -192,10 +220,11 @@ async function submitEmailChange() {
 // error states are cleared: a freshly-set success must not be wiped by the
 // watcher firing on the field-clear that follows the success.
 watch(
-	() => [em.value.newEmail, em.value.current] as const,
+	() => [em.value.newEmail, em.value.current, em.value.code] as const,
 	() => {
 		if (
 			emailState.value === "wrong" ||
+			emailState.value === "wrongCode" ||
 			emailState.value === "taken" ||
 			emailState.value === "same" ||
 			emailState.value === "failed"
@@ -838,6 +867,16 @@ function shortEndpoint(endpoint: string): string {
 							class="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
 						/>
 					</label>
+					<label v-if="reader?.two_factor_enabled" class="flex flex-col gap-1.5 text-sm">
+						<span class="text-gray-600 dark:text-gray-400">{{ t("account.email.codeLabel") }}</span>
+						<input
+							v-model="em.code"
+							type="text"
+							inputmode="numeric"
+							autocomplete="one-time-code"
+							class="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+						/>
+					</label>
 					<div class="flex items-center gap-3">
 						<button
 							type="submit"
@@ -856,6 +895,9 @@ function shortEndpoint(endpoint: string): string {
 					</div>
 					<p v-if="emailState === 'wrong'" class="text-sm text-red-500 dark:text-red-400">
 						{{ t("account.email.wrongPassword") }}
+					</p>
+					<p v-if="emailState === 'wrongCode'" class="text-sm text-red-500 dark:text-red-400">
+						{{ t("account.email.wrongCode") }}
 					</p>
 					<p v-if="emailState === 'taken'" class="text-sm text-red-500 dark:text-red-400">
 						{{ t("account.email.taken") }}
@@ -909,6 +951,18 @@ function shortEndpoint(endpoint: string): string {
 							class="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
 						/>
 					</label>
+					<label v-if="reader?.two_factor_enabled" class="flex flex-col gap-1.5 text-sm">
+						<span class="text-gray-600 dark:text-gray-400">{{
+							t("account.password.codeLabel")
+						}}</span>
+						<input
+							v-model="pw.code"
+							type="text"
+							inputmode="numeric"
+							autocomplete="one-time-code"
+							class="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+						/>
+					</label>
 					<div class="flex items-center gap-3">
 						<button
 							type="submit"
@@ -926,6 +980,9 @@ function shortEndpoint(endpoint: string): string {
 					</div>
 					<p v-if="passwordState === 'wrong'" class="text-sm text-red-500 dark:text-red-400">
 						{{ t("account.password.wrongCurrent") }}
+					</p>
+					<p v-if="passwordState === 'wrongCode'" class="text-sm text-red-500 dark:text-red-400">
+						{{ t("account.password.wrongCode") }}
 					</p>
 					<p v-if="passwordState === 'mismatch'" class="text-sm text-red-500 dark:text-red-400">
 						{{ t("account.password.mismatch") }}

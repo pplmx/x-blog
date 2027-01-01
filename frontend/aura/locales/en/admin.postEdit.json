@@ -6,6 +6,7 @@
 		"autoSaving": "Auto-saving…",
 		"autoSaved": "Auto-saved",
 		"autoSaveError": "Auto-save failed. Please retry.",
+		"autoSaveBusy": "Auto-save is still in progress. Please try again.",
 		"offlineDraftFound": "Found a local offline draft (saved {time}) that differs from the server copy.",
 		"offlineDraftRestore": "Restore draft",
 		"offlineDraftDiscard": "Discard draft",

@@ -83,7 +83,12 @@ export function confirmPasswordReset(body: { token: string; new_password: string
  * and SMTP unavailable (503) all throw. Not an existence oracle — the endpoint
  * is authenticated, so it is never anonymously reachable.
  */
-export function requestEmailChange(body: { new_email: string; current_password: string }) {
+export function requestEmailChange(body: {
+	new_email: string;
+	current_password: string;
+	code?: string;
+	step_up_token?: string;
+}) {
 	return command<Schema<"MessageResponse">>("/api/reader/me/email/request", {
 		method: "POST",
 		headers: readerJsonHeaders(),
