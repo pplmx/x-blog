@@ -615,6 +615,9 @@ async def follows_reader_updates(
             ),
             models.Comment.is_approved.is_(True),
             public_post_clause(now),
+            models.Comment.reader_id.notin_(
+                select(models.ReaderBlock.blocked_id).where(models.ReaderBlock.blocker_id == reader_id)
+            ),
         )
         .options(joinedload(models.Comment.reader), joinedload(models.Comment.post))
         .order_by(models.Comment.created_at.desc(), models.Comment.id.desc())

@@ -253,6 +253,7 @@ async def clone_post(db: AsyncSession, source: models.Post) -> models.Post:
         series_order=source.series_order,
         cover_image=source.cover_image,
         author_id=source.author_id,
+        comments_enabled=bool(source.comments_enabled),
         views=0,
         likes=0,
     )

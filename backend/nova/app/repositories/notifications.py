@@ -763,33 +763,51 @@ EMAIL_KINDS: tuple[str, ...] = (
 PREF_KINDS: tuple[str, ...] = NOTIFICATION_KINDS + EMAIL_KINDS
 
 
+async def _atomic_set_pref_field(
+    db: AsyncSession, reader_id: int, field: str, value: object
+) -> models.ReaderNotificationPref:
+    """Apply one preference column without clobbering concurrent toggles."""
+    now = utc_now_naive()
+    row = await db.get(models.ReaderNotificationPref, reader_id)
+    if row is not None:
+        await db.execute(
+            update(models.ReaderNotificationPref)
+            .where(models.ReaderNotificationPref.reader_id == reader_id)
+            .values(**{field: value, "updated_at": now})
+            .execution_options(synchronize_session=False)
+        )
+        await db.commit()
+        await db.refresh(row)
+        return row
+    new_row = models.ReaderNotificationPref(reader_id=reader_id)
+    setattr(new_row, field, value)
+    new_row.updated_at = now
+    db.add(new_row)
+    try:
+        await db.commit()
+        await db.refresh(new_row)
+        return new_row
+    except IntegrityError:
+        await db.rollback()
+        await db.execute(
+            update(models.ReaderNotificationPref)
+            .where(models.ReaderNotificationPref.reader_id == reader_id)
+            .values(**{field: value, "updated_at": now})
+            .execution_options(synchronize_session=False)
+        )
+        await db.commit()
+        winner = await db.get(models.ReaderNotificationPref, reader_id)
+        if winner is None:
+            raise
+        await db.refresh(winner)
+        return winner
+
+
 async def set_reader_digest_language(
     db: AsyncSession, reader_id: int, language: str | None
 ) -> models.ReaderNotificationPref:
-    """Set/clear one reader's weekly-digest content-language filter.
-
-    Materializes the prefs row on first write with the same unique-key race
-    retry as ``set_reader_notification_kind``. Callers validate the value
-    against the content-language literals at the API boundary.
-    """
-    row = await db.get(models.ReaderNotificationPref, reader_id)
-    if row is None:
-        row = models.ReaderNotificationPref(reader_id=reader_id)
-        db.add(row)
-    row.digest_language = language
-    row.updated_at = utc_now_naive()
-    try:
-        await db.commit()
-    except IntegrityError:
-        await db.rollback()
-        row = await db.get(models.ReaderNotificationPref, reader_id)
-        if row is None:
-            raise
-        row.digest_language = language
-        row.updated_at = utc_now_naive()
-        await db.commit()
-    await db.refresh(row)
-    return row
+    """Set/clear one reader's weekly-digest content-language filter."""
+    return await _atomic_set_pref_field(db, reader_id, "digest_language", language)
 
 
 async def get_reader_notification_prefs(db: AsyncSession, reader_id: int) -> models.ReaderNotificationPref:
@@ -861,28 +879,7 @@ async def set_reader_notification_kind(
     """
     if kind not in PREF_KINDS:
         return None
-    row = await db.get(models.ReaderNotificationPref, reader_id)
-    if row is None:
-        row = models.ReaderNotificationPref(reader_id=reader_id)
-        db.add(row)
-    setattr(row, kind, enabled)
-    row.updated_at = utc_now_naive()
-    try:
-        await db.commit()
-    except IntegrityError:
-        # Same first-materialization race as get_reader_notification_prefs: a
-        # concurrent request inserted the row between our get and commit. Its
-        # row is now committed — re-read it (all-defaults + the other writer's
-        # toggles), apply this toggle, and commit on top instead of 500ing.
-        await db.rollback()
-        row = await db.get(models.ReaderNotificationPref, reader_id)
-        if row is None:
-            raise
-        setattr(row, kind, enabled)
-        row.updated_at = utc_now_naive()
-        await db.commit()
-        await db.refresh(row)
-    return row
+    return await _atomic_set_pref_field(db, reader_id, kind, enabled)
 
 
 async def list_reader_notifications(

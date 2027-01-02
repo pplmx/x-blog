@@ -109,14 +109,34 @@ async def add_guest_comment_subscription(
     existing = await get_guest_comment_subscription(db, email, post_id)
     if existing:
         if existing.unsubscribed_at is not None:
-            existing.is_confirmed = False
-            existing.confirmed_at = None
-            existing.unsubscribed_at = None
-            existing.digest_weekly = digest_weekly
-            existing.token = token_urlsafe(32)
-            await db.commit()
-            await db.refresh(existing)
-            return existing, True, True
+            observed_unsubscribed = existing.unsubscribed_at
+            rotated = cast(
+                CursorResult[Any],
+                await db.execute(
+                    update(models.GuestCommentSubscription)
+                    .where(
+                        models.GuestCommentSubscription.id == existing.id,
+                        models.GuestCommentSubscription.unsubscribed_at == observed_unsubscribed,
+                    )
+                    .values(
+                        is_confirmed=False,
+                        confirmed_at=None,
+                        unsubscribed_at=None,
+                        digest_weekly=digest_weekly,
+                        token=token_urlsafe(32),
+                    )
+                    .execution_options(synchronize_session=False)
+                ),
+            )
+            if rotated.rowcount:
+                await db.commit()
+                await db.refresh(existing)
+                return existing, True, True
+            await db.rollback()
+            winner = await get_guest_comment_subscription(db, email, post_id)
+            if winner is not None:
+                return winner, False, False
+            raise RuntimeError("guest thread subscription resubscribe lost its row")
         return existing, False, False
     row = models.GuestCommentSubscription(
         email=email, post_id=post_id, token=token_urlsafe(32), digest_weekly=digest_weekly

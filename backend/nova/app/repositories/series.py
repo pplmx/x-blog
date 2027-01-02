@@ -124,24 +124,37 @@ async def reorder_series_episodes(db: AsyncSession, series: models.Series, post_
         if post_ids
         else {}
     )
-    posts = []
+    listed: list[models.Post] = []
     for pid in post_ids:
         post = posts_by_id.get(pid)
         if post is None or post.series_id != series.id:
             raise ValueError(f"Post {pid} is not part of this series")
-        posts.append(post)
-    for index, post in enumerate(posts):
+        listed.append(post)
+    # Deterministic total ordering: listed episodes first in the requested
+    # order, then any unlisted episodes in their existing order.
+    existing_all = list(
+        (
+            await db.execute(
+                select(models.Post)
+                .where(models.Post.series_id == series.id)
+                .order_by(models.Post.series_order, models.Post.id)
+            )
+        ).scalars()
+    )
+    listed_ids = set(post_ids)
+    ordered_all = listed + [post for post in existing_all if post.id not in listed_ids]
+    for index, post in enumerate(ordered_all):
         post.series_order = index + 1
     await db.commit()
     # Commit expires every instance; re-select them in ONE query instead of
     # db.refresh() per episode (which was one round-trip each).
-    if post_ids:
+    ids = [post.id for post in ordered_all]
+    if ids:
         refreshed = {
-            post.id: post
-            for post in (await db.execute(select(models.Post).where(models.Post.id.in_(post_ids)))).scalars()
+            post.id: post for post in (await db.execute(select(models.Post).where(models.Post.id.in_(ids)))).scalars()
         }
-        posts = [refreshed[pid] for pid in post_ids]
-    return posts
+        ordered_all = [refreshed[pid] for pid in ids]
+    return ordered_all
 
 
 async def create_series(db: AsyncSession, data: schemas.SeriesCreate) -> models.Series:
