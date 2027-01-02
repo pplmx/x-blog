@@ -69,7 +69,7 @@ router = APIRouter(tags=["admin"])
 async def admin_list_posts(
     db: Annotated[AsyncSession, Depends(get_db)],
     _current_user: Annotated[auth.User, Depends(get_current_admin)],
-    skip: Annotated[int, Query(ge=0)] = 0,
+    skip: Annotated[int, Query(ge=0, le=10_000_000)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     q: Annotated[NonNulStr | None, Query(description="Search by title")] = None,
     status: Annotated[

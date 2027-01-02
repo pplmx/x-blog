@@ -375,10 +375,7 @@ async def claim_comment_notification(db: AsyncSession, comment_id: int, now) -> 
 
 
 async def approve_comment(db: AsyncSession, comment_id: int, approved: bool = True) -> models.Comment | None:
-    """Approve or reject a comment. Idempotent: applying the state the comment
-    already has is a no-op (no reviewed_at bump, no cache clear), so a re-approve
-    click / batch re-run cannot churn state — routers that fan out notifications
-    gate on the transition themselves."""
+    """Approve or reject a comment with a CAS transition on the observed state."""
     comment = (
         (
             await db.execute(
@@ -390,37 +387,45 @@ async def approve_comment(db: AsyncSession, comment_id: int, approved: bool = Tr
     )
     if not comment:
         return None
-    # Already in the requested reviewed state: no-op. reviewed_at must be set
-    # too — a pending comment is is_approved=False with reviewed_at NULL, so a
-    # REJECT of a pending comment still has to stamp it (moving it out of the
-    # moderation queue), even though is_approved is already False.
     if comment.is_approved == approved and comment.reviewed_at is not None:
         return comment
-    comment.is_approved = approved
+    observed_approved = bool(comment.is_approved)
+    observed_reviewed = comment.reviewed_at
+    conditions = [
+        models.Comment.id == comment_id,
+        models.Comment.is_approved.is_(observed_approved),
+        models.Comment.reviewed_at.is_(None)
+        if observed_reviewed is None
+        else models.Comment.reviewed_at == observed_reviewed,
+    ]
+    values: dict[str, Any] = {"is_approved": approved, "reviewed_at": utc_now_naive()}
     if not approved:
-        comment.is_featured = False
-    # Reviewed_at distinguishes "still pending" from "reviewed and rejected" for
-    # the author's comment history. Set on both outcomes.
-    # Naive UTC: reviewed_at is a naive-UTC DateTime column; an aware
-    # write is a latent trap if the row is ever cached/serialized pre-flight.
-    comment.reviewed_at = utc_now_naive()
-    await db.commit()
-    # Async: db.refresh() expires the joinedloaded `reader` relationship, so a
-    # subsequent response-serialization of comment.reader would lazy-load →
-    # MissingGreenlet. Reload the whole row with the reader eagerly loaded.
-    comment = (
+        values["is_featured"] = False
+    result = cast(
+        CursorResult[Any],
+        await db.execute(
+            update(models.Comment).where(*conditions).values(**values).execution_options(synchronize_session=False)
+        ),
+    )
+    if result.rowcount:
+        await db.commit()
+        clear_posts_list_cache()
+    else:
+        await db.rollback()
+    # Reload eagerly with populate_existing so identity-map caches cannot
+    # return the pre-transition row.
+    return (
         (
             await db.execute(
-                select(models.Comment).options(joinedload(models.Comment.reader)).where(models.Comment.id == comment.id)
+                select(models.Comment)
+                .options(joinedload(models.Comment.reader))
+                .where(models.Comment.id == comment_id)
+                .execution_options(populate_existing=True)
             )
         )
         .scalars()
         .first()
     )
-    # Approving (or rejecting) a comment changes the approved comment_count
-    # surfaced on the cached public posts list.
-    clear_posts_list_cache()
-    return comment
 
 
 async def set_comment_featured(db: AsyncSession, comment_id: int, featured: bool) -> models.Comment | None:

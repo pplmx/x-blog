@@ -215,6 +215,11 @@ async def delete_series(db: AsyncSession, series_id: int) -> bool:
         .where(models.Post.series_id == series_id)
         .values({models.Post.series_id: None, models.Post.series_order: 0})
     )
+    await db.execute(
+        update(models.PostRevision)
+        .where(models.PostRevision.series_id == series_id)
+        .values(series_id=None, series_order=0)
+    )
     # SeriesFollow is an additive table with no ORM cascade from
     # Series: purge the follow rows too, or a deleted series leaves stale
     # follows that, on SQLite autoincrement id reuse, re-point at an unrelated

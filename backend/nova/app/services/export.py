@@ -187,7 +187,11 @@ async def iter_comment_csv_rows(
     # set for the CSV pass (the posts export keysets by id because its tags
     # eager-load is a collection, which yield_per refuses). Same
     # created_at-desc order as before.
-    stmt = stmt.order_by(models.Comment.created_at.desc()).limit(limit).execution_options(yield_per=EXPORT_PAGE_SIZE)
+    stmt = (
+        stmt.order_by(models.Comment.created_at.desc(), models.Comment.id.desc())
+        .limit(limit)
+        .execution_options(yield_per=EXPORT_PAGE_SIZE)
+    )
 
     results = await db.stream_scalars(stmt)
     async for comment in results:

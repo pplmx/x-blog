@@ -24,8 +24,9 @@ from email.message import EmailMessage
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app import models
 from app.auth import ReaderAccount
@@ -392,7 +393,13 @@ async def send_monthly_reading_recap(
             }
         for (pref, _acct, _review), was_sent in zip(deliveries, delivered, strict=True):
             if was_sent:
-                pref.monthly_recap_sent_at = now
+                await db.execute(
+                    update(models.ReaderNotificationPref)
+                    .where(models.ReaderNotificationPref.reader_id == pref.reader_id)
+                    .values(monthly_recap_sent_at=now)
+                    .execution_options(synchronize_session=False)
+                )
+                set_committed_value(pref, "monthly_recap_sent_at", now)
         await db.commit()
         return {
             "locked": False,

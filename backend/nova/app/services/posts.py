@@ -462,7 +462,12 @@ async def restore_post_revision(
         await post_lifecycle.revoke_stale_preview_links(db, [(db_post, before)])
         await replace_post_search_bigrams(db, db_post)
         await db.commit()
-        await db.refresh(db_post)
+        # db.refresh() expires relationships; response serialization would
+        # lazy-load category/tags via MissingGreenlet. Reload eagerly instead.
+        reloaded = await get_post(db, post_id)
+        if reloaded is None:
+            raise ValueError("Post not found")
+        db_post = reloaded
     except IntegrityError as exc:
         await db.rollback()
         raise ValueError("Slug or unique constraint already exists") from exc

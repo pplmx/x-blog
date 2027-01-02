@@ -15,6 +15,7 @@ from sqlalchemy import and_, delete, func, insert, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 from starlette.concurrency import run_in_threadpool
 
 from app import auth, models, schemas
@@ -582,24 +583,41 @@ async def batch_approve_comments(db: AsyncSession, ids: list[int], approved: boo
     # comments.py). A *pending* comment (is_approved=False, reviewed_at NULL)
     # still enters `changed`: a reject must stamp reviewed_at or it would stay
     # in the moderation queue forever.
-    changed = [c for c in comments if c.is_approved != approved or c.reviewed_at is None]
-    for c in changed:
-        c.is_approved = approved
+    changed: list[models.Comment] = []
+    now = utc_now_naive()
+    for c in comments:
+        if c.is_approved == approved and c.reviewed_at is not None:
+            continue
+        observed_reviewed = c.reviewed_at
+        conditions = [
+            models.Comment.id == c.id,
+            models.Comment.is_approved.is_(bool(c.is_approved)),
+            models.Comment.reviewed_at.is_(None)
+            if observed_reviewed is None
+            else models.Comment.reviewed_at == observed_reviewed,
+        ]
+        values: dict[str, Any] = {"is_approved": approved, "reviewed_at": now}
         if not approved:
-            # Mirror single-comment reject/edit: leaving approval clears the
-            # moderator-selected featured flag so a later re-approval does not
-            # silently resurrect featured status.
-            c.is_featured = False
-        # Stamp reviewed_at on both outcomes so rejected comments leave the
-        # moderation pending queue (the admin comments query filters is_approved
-        # AND reviewed_at IS NULL) instead of lingering "pending" forever.
-        # Mirrors approve_comment's naive-UTC stamp (keeps these writes consistent with the naive column).
-        c.reviewed_at = utc_now_naive()
+            values["is_featured"] = False
+        result = cast(
+            CursorResult[Any],
+            await db.execute(
+                update(models.Comment).where(*conditions).values(**values).execution_options(synchronize_session=False)
+            ),
+        )
+        if result.rowcount:
+            changed.append(c)
+            set_committed_value(c, "is_approved", approved)
+            set_committed_value(c, "reviewed_at", now)
+            if not approved:
+                set_committed_value(c, "is_featured", False)
     if changed:
         await db.commit()
         # Approving/rejecting changes the approved comment_count embedded in the
         # cached public post list, so invalidate it.
         clear_posts_list_cache()
+    else:
+        await db.rollback()
     # Notify replied-to readers + thread followers when comments are APPROVED
     # in bulk, the same as the single-approve path (comments.py APPROVE) — only
     # for comments that genuinely transitioned.
@@ -791,6 +809,9 @@ async def delete_user(db: AsyncSession, current_user_id: int, user_id: int) -> N
     # (SQLite id reuse would attribute them to a future admin).
     await db.execute(update(models.Post).where(models.Post.author_id == user_id).values(author_id=None))
     await db.execute(delete(models.AuthorFollow).where(models.AuthorFollow.author_id == user_id))
+    # Saved searches pinned to a deleted author id would silently retarget a
+    # recycled id on SQLite; delete them with the account.
+    await db.execute(delete(models.ReaderSavedSearch).where(models.ReaderSavedSearch.author_id == user_id))
     # Preview links are scoped to the issuing admin; deleting the account
     # removes them (plus the public route's creator check fails closed).
     await db.execute(delete(models.PostPreviewLink).where(models.PostPreviewLink.created_by_id == user_id))
@@ -1199,6 +1220,11 @@ async def merge_category(db: AsyncSession, source_id: int, target_id: int) -> di
             or 0
         )
         await db.execute(update(models.Post).where(models.Post.category_id == source_id).values(category_id=target_id))
+        await db.execute(
+            update(models.PostRevision)
+            .where(models.PostRevision.category_id == source_id)
+            .values(category_id=target_id)
+        )
         moved_follows, deduplicated_follows = await _merge_follows(
             db, models.CategoryFollow, "category_id", source_id, target_id
         )
@@ -1307,7 +1333,7 @@ async def list_posts(
             public_post_clause(now),
         )
     elif status == "draft":
-        stmt = stmt.where(models.Post.published == False)  # noqa: E712
+        stmt = stmt.where(or_(models.Post.published.is_(False), models.Post.published.is_(None)))
     elif status == "scheduled":
         # A "scheduled" post is one that is published=True but not yet live
         # (its publish_at is in the future) — matching the stats endpoint. A

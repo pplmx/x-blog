@@ -946,16 +946,30 @@ async def test_revision_restore_rejects_deleted_series(client, db_session, auth_
     await db_session.commit()
     deleted = await client.delete(f"/api/series/{fx['series_id']}", headers=auth_headers)
     assert deleted.status_code == 204, deleted.text
+    db_session.expire_all()
+    revision_row = await db_session.get(models.PostRevision, revision_id)
+    assert revision_row is not None
+    assert revision_row.series_id is None
 
     restored = await client.post(
         f"/api/admin/posts/{post_id}/revisions/{revision_id}/restore",
         headers=auth_headers,
     )
-    assert restored.status_code == 400, restored.text
-    assert "Series" in restored.json()["error"]["message"]
+    assert restored.status_code == 200, restored.text
     assert (
         await db_session.execute(select(models.Post.series_id).where(models.Post.id == post_id))
     ).scalar_one() is None
+
+    # A legacy stale revision that still mentions the deleted series is still
+    # rejected safely rather than restoring a dangling reference.
+    revision_row.series_id = fx["series_id"]
+    await db_session.commit()
+    stale = await client.post(
+        f"/api/admin/posts/{post_id}/revisions/{revision_id}/restore",
+        headers=auth_headers,
+    )
+    assert stale.status_code == 400, stale.text
+    assert "Series" in stale.json()["error"]["message"]
 
 
 async def test_title_only_edit_of_scheduled_post_preserves_schedule_and_preview(client, auth_headers):

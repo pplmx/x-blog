@@ -44,8 +44,9 @@ from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app import models
 from app.auth import ReaderAccount
@@ -777,15 +778,36 @@ async def send_weekly_digest(
         reader_flags = delivered[:n_readers]
         guest_flags = delivered[n_readers : n_readers + n_guests]
         thread_flags = delivered[n_readers + n_guests :]
+        # Targeted UPDATEs ignore rows deleted by another session while SMTP
+        # was running; ORM dirty stamps would raise StaleDataError and roll
+        # back every other recipient's idempotency stamp.
         for pref, was_sent in zip(reader_targets, reader_flags, strict=True):
             if was_sent:
-                pref.digest_sent_at = now
+                await db.execute(
+                    update(models.ReaderNotificationPref)
+                    .where(models.ReaderNotificationPref.reader_id == pref.reader_id)
+                    .values(digest_sent_at=now)
+                    .execution_options(synchronize_session=False)
+                )
+                set_committed_value(pref, "digest_sent_at", now)
         for sub, was_sent in zip(guest_targets, guest_flags, strict=True):
             if was_sent:
-                sub.digest_sent_at = now
+                await db.execute(
+                    update(models.NewsletterSubscriber)
+                    .where(models.NewsletterSubscriber.id == sub.id)
+                    .values(digest_sent_at=now)
+                    .execution_options(synchronize_session=False)
+                )
+                set_committed_value(sub, "digest_sent_at", now)
         for sub, was_sent in zip(thread_targets, thread_flags, strict=True):
             if was_sent:
-                sub.digest_sent_at = now
+                await db.execute(
+                    update(models.GuestCommentSubscription)
+                    .where(models.GuestCommentSubscription.id == sub.id)
+                    .values(digest_sent_at=now)
+                    .execution_options(synchronize_session=False)
+                )
+                set_committed_value(sub, "digest_sent_at", now)
         await db.commit()
         return {
             "locked": False,

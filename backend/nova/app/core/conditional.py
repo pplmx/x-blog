@@ -16,6 +16,7 @@ default on purpose.
 from __future__ import annotations
 
 import json
+import os
 from hashlib import sha1, sha256
 
 from fastapi import Request
@@ -26,6 +27,24 @@ from fastapi.responses import Response
 # window for a blog); beyond that a conditional GET revalidates with
 # If-None-Match and, if unchanged, returns a 304 instead of the body.
 PUBLIC_CACHE_CONTROL = "public, max-age=60"
+_GZIP_MINIMUM_SIZE = int(os.getenv("GZIP_MINIMUM_SIZE", "500"))
+
+
+def _accepts_gzip(request: Request) -> bool:
+    for part in request.headers.get("accept-encoding", "").split(","):
+        pieces = [p.strip().lower() for p in part.split(";")]
+        if not pieces or pieces[0] != "gzip":
+            continue
+        if any(p.split("=", 1)[0].strip() == "q" and p.split("=", 1)[-1].strip() == "0" for p in pieces[1:]):
+            continue
+        return True
+    return False
+
+
+def _etag_for(body: bytes, request: Request, digest=sha1) -> str:
+    """Strong ETag keyed by the selected content-coding as well as the body."""
+    encoded = body + (b"|gzip" if len(body) >= _GZIP_MINIMUM_SIZE and _accepts_gzip(request) else b"")
+    return f'"{digest(encoded).hexdigest()}"'
 
 
 def _etag_matches(if_none_match: str | None, etag: str) -> bool:
@@ -59,17 +78,11 @@ def conditional_response(
     the content is unchanged. A 304 carries the same Cache-Control so the stored
     copy's freshness window is refreshed instead of becoming unusable.
     """
-    etag = f'"{sha1(body.encode("utf-8")).hexdigest()}"'
+    etag = _etag_for(body.encode("utf-8"), request)
+    headers = {"ETag": etag, "Cache-Control": cache_control, "Vary": "Accept-Encoding"}
     if _etag_matches(request.headers.get("if-none-match"), etag):
-        return Response(
-            status_code=304,
-            headers={"ETag": etag, "Cache-Control": cache_control},
-        )
-    return Response(
-        content=body,
-        media_type=media_type,
-        headers={"ETag": etag, "Cache-Control": cache_control},
-    )
+        return Response(status_code=304, headers=headers)
+    return Response(content=body, media_type=media_type, headers=headers)
 
 
 def conditional_bytes(
@@ -79,14 +92,11 @@ def conditional_bytes(
     cache_control: str = PUBLIC_CACHE_CONTROL,
 ) -> Response:
     """Binary variant of conditional_response (EPUB/archive downloads)."""
-    etag = f'"{sha256(body).hexdigest()}"'
+    etag = _etag_for(body, request, digest=sha256)
+    headers = {"ETag": etag, "Cache-Control": cache_control, "Vary": "Accept-Encoding"}
     if _etag_matches(request.headers.get("if-none-match"), etag):
-        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": cache_control})
-    return Response(
-        content=body,
-        media_type=media_type,
-        headers={"ETag": etag, "Cache-Control": cache_control},
-    )
+        return Response(status_code=304, headers=headers)
+    return Response(content=body, media_type=media_type, headers=headers)
 
 
 def conditional_json(
