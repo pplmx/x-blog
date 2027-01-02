@@ -21,7 +21,7 @@ overrides:
   fflate@0.7.3: 0.8.4
   glob@<14.0.7: 15.0.12
   ini@1.3.4: 7.0.0
-  minimatch@<11.0.8: 11.0.30
+  minimatch@<11.0.8: 11.0.33
   # node-forge 1.4.5 (via nuxt > @nuxt/nitro-server > nitropack > listhen)
   # carries certificate-validation advisories up to GHSA-q5xr-2c22-5qfr;
   # 1.6.0 is the first release patched for all of them.
