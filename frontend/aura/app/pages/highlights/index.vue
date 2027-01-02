@@ -61,6 +61,7 @@ const {
 const editingId = ref<number | null>(null);
 const editNote = ref("");
 const visibilityBusyId = ref<number | null>(null);
+const noteSavingIds = new Set<number>();
 const { copiedKey, copy } = useClipboardCopy();
 
 async function togglePublic(hl: ReaderHighlight) {
@@ -90,16 +91,23 @@ function startEdit(hl: ReaderHighlight) {
 }
 
 async function saveNote(hl: ReaderHighlight) {
+	if (noteSavingIds.has(hl.id)) return;
+	noteSavingIds.add(hl.id);
 	actionError.value = "";
 	try {
 		const updated = await updateReaderHighlightNote(hl.id, editNote.value.trim());
 		Object.assign(hl, updated);
-		// Only close the editor after the save succeeds; a failed request must
-		// leave the draft visible so the reader can retry without retyping.
-		editingId.value = null;
+		// Only close the editor if it still targets this highlight; a save that
+		// resolves after the reader moved to another row must not close it.
+		if (editingId.value === hl.id) {
+			editingId.value = null;
+			editNote.value = "";
+		}
 	} catch (cause) {
 		if (handleStaleSession(cause)) return;
 		actionError.value = "saveFailed";
+	} finally {
+		noteSavingIds.delete(hl.id);
 	}
 }
 

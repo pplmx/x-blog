@@ -4,6 +4,7 @@
 -->
 <script setup lang="ts">
 import {
+	type AdminUser,
 	createAdminUser,
 	deleteAdminUser,
 	removeAdminUserAvatar,
@@ -180,18 +181,48 @@ async function saveBio(userId: number) {
 // superuser picks a file (hidden <input type=file> per row), uploaded raw
 // (backend re-encodes), or removes the current one. Mirrors the reader avatar
 // pattern from /account.
-const avatarBusyId = ref<number | null>(null);
+const avatarBusyIds = ref(new Set<number>());
+const roleBusyId = ref<number | null>(null);
+
+async function handleRoleChange(user: AdminUser, event: Event) {
+	const select = event.target as HTMLSelectElement;
+	const next = select.value as "superuser" | "editor";
+	const current = user.role === "superuser" || user.is_superuser ? "superuser" : "editor";
+	if (next === current || roleBusyId.value !== null) {
+		select.value = current;
+		return;
+	}
+	if (user.id === currentUserId.value) {
+		select.value = current;
+		actionError.value = t("admin.users.cannotChangeOwnRole");
+		return;
+	}
+	roleBusyId.value = user.id;
+	actionError.value = null;
+	actionSuccess.value = null;
+	try {
+		await updateAdminUser(user.id, { role: next });
+		actionSuccess.value = t("admin.users.roleUpdated");
+		await refresh();
+	} catch (e) {
+		select.value = current;
+		actionError.value = getErrorMessage(e);
+	} finally {
+		roleBusyId.value = null;
+	}
+}
 
 async function handleAvatarPick(userId: number, event: Event) {
 	const input = event.target as HTMLInputElement;
 	const file = input.files?.[0];
 	input.value = ""; // reset so re-picking the SAME file re-fires change
 	if (!file) return;
+	if (avatarBusyIds.value.has(userId)) return;
 	if (!file.type.startsWith("image/")) {
 		actionError.value = t("admin.users.avatarBadType");
 		return;
 	}
-	avatarBusyId.value = userId;
+	avatarBusyIds.value.add(userId);
 	actionError.value = null;
 	actionSuccess.value = null;
 	try {
@@ -201,13 +232,13 @@ async function handleAvatarPick(userId: number, event: Event) {
 	} catch (e) {
 		actionError.value = getErrorMessage(e);
 	} finally {
-		avatarBusyId.value = null;
+		avatarBusyIds.value.delete(userId);
 	}
 }
 
 async function handleAvatarRemove(userId: number) {
-	if (avatarBusyId.value !== null) return; // single-flight
-	avatarBusyId.value = userId;
+	if (avatarBusyIds.value.has(userId)) return; // per-row single-flight
+	avatarBusyIds.value.add(userId);
 	actionError.value = null;
 	actionSuccess.value = null;
 	try {
@@ -217,7 +248,7 @@ async function handleAvatarRemove(userId: number) {
 	} catch (e) {
 		actionError.value = getErrorMessage(e);
 	} finally {
-		avatarBusyId.value = null;
+		avatarBusyIds.value.delete(userId);
 	}
 }
 
@@ -418,6 +449,16 @@ async function handleDelete(id: number) {
 								>
 									{{ t("admin.users.editor") }}
 								</span>
+								<select
+									:value="user.role === 'superuser' || user.is_superuser ? 'superuser' : 'editor'"
+									:disabled="roleBusyId !== null || user.id === currentUserId"
+									:aria-label="t('admin.users.roleLabel', { username: user.username })"
+									class="text-xs px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500"
+									@change="handleRoleChange(user, $event)"
+								>
+									<option value="editor">{{ t("admin.users.editor") }}</option>
+									<option value="superuser">{{ t("admin.users.superuser") }}</option>
+								</select>
 							</span>
 
 							<!-- Public pen name: shown when set; an inline
@@ -554,7 +595,7 @@ async function handleDelete(id: number) {
 										type="file"
 										accept="image/jpeg,image/png,image/gif,image/webp"
 										class="hidden"
-										:disabled="avatarBusyId !== null"
+										:disabled="avatarBusyIds.has(user.id)"
 										:aria-label="t('admin.users.avatarUpload')"
 										@change="handleAvatarPick(user.id, $event)"
 									/>
@@ -562,7 +603,7 @@ async function handleDelete(id: number) {
 								<button
 									v-if="user.avatar_url"
 									type="button"
-									:disabled="avatarBusyId !== null"
+									:disabled="avatarBusyIds.has(user.id)"
 									class="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition-colors"
 									:aria-label="t('admin.users.avatarRemove')"
 									@click="handleAvatarRemove(user.id)"

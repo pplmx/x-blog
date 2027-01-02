@@ -58,6 +58,7 @@
 			"success": "Verification link sent — check the new address's inbox and open it within 60 minutes (your current email keeps working until you do).",
 			"wrongPassword": "Current password is incorrect",
 			"wrongCode": "That code isn't right. Enter the current authenticator or recovery code.",
+			"required": "Enter a new email address and your current password",
 			"taken": "That email is already used by another account",
 			"same": "That's already your current email — pick an address you want to switch to",
 			"failed": "Couldn't send the link — please try again"

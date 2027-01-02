@@ -163,7 +163,7 @@ async function submitPassword() {
 /* Email change -------------------------------------- */
 const em = ref({ newEmail: "", current: "", code: "" });
 const emailState = ref<
-	"idle" | "busy" | "success" | "wrong" | "wrongCode" | "taken" | "same" | "failed"
+	"idle" | "busy" | "success" | "wrong" | "wrongCode" | "taken" | "same" | "failed" | "missing"
 >("idle");
 
 async function submitEmailChange() {
@@ -172,7 +172,10 @@ async function submitEmailChange() {
 	// regardless. A rapid second submit would repeat the request — harmless
 	// (a repeat replaces the pending change) but it mails twice, so drop it.
 	if (emailState.value === "busy") return;
-	if (!em.value.newEmail.trim() || !em.value.current) return;
+	if (!em.value.newEmail.trim() || !em.value.current) {
+		emailState.value = "missing";
+		return;
+	}
 	emailState.value = "busy";
 	try {
 		const code = reader.value?.two_factor_enabled ? em.value.code.trim() : "";
@@ -225,6 +228,7 @@ watch(
 		if (
 			emailState.value === "wrong" ||
 			emailState.value === "wrongCode" ||
+			emailState.value === "missing" ||
 			emailState.value === "taken" ||
 			emailState.value === "same" ||
 			emailState.value === "failed"
@@ -852,6 +856,7 @@ function shortEndpoint(endpoint: string): string {
 							v-model="em.newEmail"
 							type="email"
 							autocomplete="email"
+							required
 							:placeholder="t('account.email.newEmailPlaceholder')"
 							class="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
 						/>
@@ -864,6 +869,7 @@ function shortEndpoint(endpoint: string): string {
 							v-model="em.current"
 							type="password"
 							autocomplete="current-password"
+							required
 							class="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-2 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
 						/>
 					</label>
@@ -904,6 +910,9 @@ function shortEndpoint(endpoint: string): string {
 					</p>
 					<p v-if="emailState === 'same'" class="text-sm text-red-500 dark:text-red-400">
 						{{ t("account.email.same") }}
+					</p>
+					<p v-if="emailState === 'missing'" class="text-sm text-red-500 dark:text-red-400">
+						{{ t("account.email.required") }}
 					</p>
 					<p v-if="emailState === 'failed'" class="text-sm text-red-500 dark:text-red-400">
 						{{ t("account.email.failed") }}

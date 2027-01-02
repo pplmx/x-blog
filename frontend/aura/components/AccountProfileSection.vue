@@ -89,10 +89,22 @@ function pickAvatar() {
 	avatarInput.value?.click();
 }
 
+function clearAvatarPreview() {
+	if (!avatarPreview.value) return;
+	if (typeof URL.revokeObjectURL === "function") {
+		URL.revokeObjectURL(avatarPreview.value);
+	}
+	avatarPreview.value = null;
+}
+
 function previewAvatar(event: Event) {
 	const input = event.target as HTMLInputElement;
 	const file = input.files?.[0];
 	if (!file) return;
+	if (avatarState.value === "busy") {
+		input.value = "";
+		return;
+	}
 	// Client-side type hint (server enforces authoritatively).
 	if (!file.type.startsWith("image/")) {
 		avatarMessage.value = true;
@@ -101,7 +113,7 @@ function previewAvatar(event: Event) {
 		return;
 	}
 	avatarMessage.value = false;
-	if (avatarPreview.value) URL.revokeObjectURL(avatarPreview.value);
+	clearAvatarPreview();
 	avatarPreview.value = URL.createObjectURL(file);
 	void uploadAvatar(file);
 }
@@ -113,10 +125,14 @@ async function uploadAvatar(file: File) {
 	avatarState.value = "busy";
 	try {
 		const updated = await uploadReaderAvatar(file);
+		clearAvatarPreview();
 		setProfile(updated);
 		avatarState.value = "success";
 		avatarMessage.value = true;
 	} catch {
+		// A rejected upload must not leave its blob masquerading as the saved
+		// avatar (or showing a Remove control for a server row that never changed).
+		clearAvatarPreview();
 		avatarState.value = "error";
 		avatarMessage.value = true;
 	} finally {
@@ -137,10 +153,7 @@ async function removeAvatar() {
 		avatarState.value = "error";
 		avatarMessage.value = true;
 	} finally {
-		if (avatarPreview.value) {
-			URL.revokeObjectURL(avatarPreview.value);
-			avatarPreview.value = null;
-		}
+		clearAvatarPreview();
 	}
 }
 
@@ -152,7 +165,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-	if (avatarPreview.value) URL.revokeObjectURL(avatarPreview.value);
+	clearAvatarPreview();
 });
 </script>
 

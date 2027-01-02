@@ -84,7 +84,7 @@ export function removeAdminUserAvatar(id: number): Promise<AdminUser> {
  *  `display_name: null` / `bio: null` clears that field. */
 export function updateAdminUser(
 	id: number,
-	data: { display_name?: string | null; bio?: string | null },
+	data: { display_name?: string | null; bio?: string | null; role?: "superuser" | "editor" },
 ): Promise<AdminUser> {
 	return command<AdminUser>(`/api/admin/users/${id}`, {
 		method: "PATCH",

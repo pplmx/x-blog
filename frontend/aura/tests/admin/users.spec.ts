@@ -147,6 +147,17 @@ describe("Admin Users Page", () => {
 			expect(wrapper.text()).toContain("超级管理员");
 		});
 
+		it("updates another user's role via PATCH", async () => {
+			mockUpdateAdminUser.mockResolvedValue({ id: 2, username: "editor", role: "superuser" });
+			const UsersPage = await loadPage();
+			const wrapper = await mountWithSuspense(UsersPage);
+			const selects = wrapper.findAll("select");
+			await selects[1].setValue("superuser");
+			await flushPromises();
+			expect(mockUpdateAdminUser).toHaveBeenCalledWith(2, { role: "superuser" });
+			expect(wrapper.text()).toContain("角色已更新");
+		});
+
 		it("creates a user when valid input is provided", async () => {
 			mockCreateAdminUser.mockResolvedValue({});
 

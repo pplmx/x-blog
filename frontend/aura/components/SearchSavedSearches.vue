@@ -40,22 +40,26 @@ const loadFailed = ref(false);
 const saving = ref(false);
 const actionFailed = ref(false);
 const busyId = ref<number | null>(null);
+let loadSeq = 0;
 
 async function load(): Promise<void> {
+	const seq = ++loadSeq;
 	if (!isAuthenticated.value) {
 		items.value = [];
 		loadFailed.value = false;
+		loading.value = false;
 		return;
 	}
 	loading.value = true;
 	loadFailed.value = false;
 	try {
 		const res = await getReaderSavedSearches();
+		if (seq !== loadSeq || !isAuthenticated.value) return;
 		items.value = res.items ?? [];
 	} catch {
-		loadFailed.value = true;
+		if (seq === loadSeq && isAuthenticated.value) loadFailed.value = true;
 	} finally {
-		loading.value = false;
+		if (seq === loadSeq) loading.value = false;
 	}
 }
 
@@ -66,9 +70,11 @@ onMounted(() => {
 watch(isAuthenticated, (authed) => {
 	if (authed) void load();
 	else {
+		loadSeq += 1;
 		items.value = [];
 		loadFailed.value = false;
 		actionFailed.value = false;
+		loading.value = false;
 	}
 });
 
