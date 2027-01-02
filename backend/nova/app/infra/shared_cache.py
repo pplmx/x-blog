@@ -39,6 +39,9 @@ _DEAD_UNTIL = 0.0
 _REPORTED = False
 _VERSION_CHECKED: dict[str, float] = {}
 _VERSION_CHECK_INTERVAL = 5.0
+# Highest token timestamp ever generated/observed per namespace, guarding
+# invalidation versions from local clock backward steps.
+_VERSION_TS_FLOOR: dict[str, int] = {}
 
 
 def reset_state() -> None:
@@ -53,6 +56,7 @@ def reset_state() -> None:
     _PENDING_VERSIONS.clear()
     _VERSIONS.clear()
     _VERSION_CHECKED.clear()
+    _VERSION_TS_FLOOR.clear()
     _DEAD_UNTIL = 0.0
     _REPORTED = False
 
@@ -239,8 +243,12 @@ def bump(namespaces: list[str]) -> dict[str, str]:
     a namespace and reopen a previous L2 key.
     """
     now = time.monotonic()
-    prefix = f"{time.time_ns():020d}"
-    tokens = {namespace: f"{prefix}-{uuid.uuid4().hex}" for namespace in namespaces}
+    base_ns = time.time_ns()
+    tokens: dict[str, str] = {}
+    for namespace in namespaces:
+        ts = max(base_ns, _VERSION_TS_FLOOR.get(namespace, 0) + 1)
+        _VERSION_TS_FLOOR[namespace] = ts
+        tokens[namespace] = f"{ts:020d}-{uuid.uuid4().hex}"
     _VERSIONS.update(tokens)
     for namespace in namespaces:
         _VERSION_CHECKED[namespace] = now
@@ -274,6 +282,9 @@ def set_versions(tokens: Mapping[str, str]) -> None:
         if current is None or _is_newer_token(token, current):
             _VERSIONS[namespace] = token
             _VERSION_CHECKED[namespace] = now
+            ts = _token_timestamp(token)
+            if ts is not None:
+                _VERSION_TS_FLOOR[namespace] = max(_VERSION_TS_FLOOR.get(namespace, 0), ts)
 
 
 async def _version(namespace: str) -> str:
@@ -312,6 +323,9 @@ async def _version(namespace: str) -> str:
             entry[0].clear()
     _VERSIONS[namespace] = version
     _VERSION_CHECKED[namespace] = now
+    ts = _token_timestamp(version)
+    if ts is not None:
+        _VERSION_TS_FLOOR[namespace] = max(_VERSION_TS_FLOOR.get(namespace, 0), ts)
     return version
 
 

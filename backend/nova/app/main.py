@@ -211,12 +211,7 @@ app.add_middleware(BaseHTTPMiddleware, dispatch=add_security_headers)
 # therefore never reach shared caches. See middleware/cache.py.
 app.add_middleware(BaseHTTPMiddleware, dispatch=add_cache_policy)
 
-# Request/L2 metrics. This is the outermost application middleware so it
-# includes the full middleware chain (not the ASGI server itself).
-app.add_middleware(MetricsMiddleware)
 
-
-@app.middleware("http")
 async def timeout_middleware(request: Request, call_next):
     """Add request timeout handling."""
     timeout_seconds = request_timeout_for_path(request.url.path)
@@ -245,6 +240,14 @@ async def timeout_middleware(request: Request, call_next):
         _apply_fallback_headers(request, response)
         return response
 
+
+# Timeout wraps the inner stack but sits inside MetricsMiddleware so a 504
+# response is recorded with its real status instead of the default 500.
+app.add_middleware(BaseHTTPMiddleware, dispatch=timeout_middleware)
+
+# Request/L2 metrics. This is the outermost application middleware so it
+# includes the full middleware chain (not the ASGI server itself).
+app.add_middleware(MetricsMiddleware)
 
 app.state.limiter = limiter
 

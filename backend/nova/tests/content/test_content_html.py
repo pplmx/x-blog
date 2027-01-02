@@ -14,6 +14,24 @@ def test_relative_href_and_src_are_absolutized():
     assert 'src="https://blog.example/static/a.png"' in html
 
 
+def test_unsafe_url_schemes_with_leading_controls_are_dropped():
+    html = render_content_html(
+        '<a href=" javascript:alert(1)">a</a>'
+        '<a href="java\tscript:alert(1)">b</a>'
+        '<a href="\x01vbscript:msgbox(1)">c</a>'
+        '<a href="https://example.com/x">ok</a>',
+        None,
+    )
+    assert "javascript:" not in html.lower()
+    assert "vbscript:" not in html.lower()
+    assert 'href="https://example.com/x"' in html
+
+
+def test_xhtml_closes_unclosed_allowed_tags():
+    html = render_content_html("<div><span>text", None, xhtml=True)
+    assert html == "<div><span>text</span></div>"
+
+
 def test_disallowed_void_tags_do_not_unbalance_closing_tags():
     html = render_content_html(
         '<div><input type="text"></div><p>a<meta charset="x"> b</p>',

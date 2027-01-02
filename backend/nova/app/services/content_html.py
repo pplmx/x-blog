@@ -76,7 +76,11 @@ def _safe_attrs(attrs: list) -> list:
         if k not in _ALLOWED_ATTRS or k.lower().startswith("on"):
             continue
         if k in _URL_ATTRS:
-            scheme = urlparse(v).scheme.lower()
+            # WHATWG URL parsers strip leading/trailing C0 controls/space and
+            # remove tabs/newlines, so scheme validation must inspect the
+            # normalized form or " javascript:" slips past urlparse().
+            probe = "".join(ch for ch in v if ord(ch) >= 0x20 and ord(ch) != 0x7F).lstrip()
+            scheme = urlparse(probe).scheme.lower()
             if scheme in _UNSAFE_SCHEMES:
                 continue
         allowed.append((k, v))
@@ -139,10 +143,33 @@ class ContentSanitizer(HTMLParser):
             self._stack.append("")  # placeholder so a matching close tag is dropped
 
     def handle_endtag(self, tag: str) -> None:
-        if self._stack:
+        if not self._stack:
+            return
+        if tag in self._stack:
+            while self._stack:
+                opened = self._stack.pop()
+                if opened:
+                    self.out.append(f"</{opened}>")
+                if opened == tag:
+                    break
+        else:
+            # Unmatched close (e.g. after a dropped wrapper): consume one
+            # placeholder so following tags stay aligned.
             opened = self._stack.pop()
-            if opened == tag:
-                self.out.append(f"</{tag}>")
+            if opened:
+                # Restore an accidentally popped allowed tag; only the
+                # disallowed placeholder should be consumed here.
+                self._stack.append(opened)
+
+    def close(self) -> None:
+        super().close()
+        if self._xhtml:
+            # XHTML/EPUB chapters must be well-formed even when a post contains
+            # raw unclosed allowed tags.
+            while self._stack:
+                opened = self._stack.pop()
+                if opened:
+                    self.out.append(f"</{opened}>")
 
     def handle_startendtag(self, tag: str, attrs: list) -> None:
         if tag in _ALLOWED_TAGS:
