@@ -161,7 +161,7 @@ export function buildCanonicalUrl(path: string, siteUrl?: string): string {
 export function buildAbsoluteImageUrl(image: string, siteUrl?: string): string {
 	if (!image || image.length === 0) return "";
 	if (image.startsWith("http://") || image.startsWith("https://")) return image;
-	const base = siteUrl && siteUrl.length > 0 ? siteUrl : DEFAULT_SITE_URL;
+	const base = (siteUrl && siteUrl.length > 0 ? siteUrl : DEFAULT_SITE_URL).replace(/\/+$/, "");
 	return `${base}${image.startsWith("/") ? image : `/${image}`}`;
 }
 
@@ -173,7 +173,7 @@ export function buildAbsoluteImageUrl(image: string, siteUrl?: string): string {
  * @param siteUrl  The base site URL (defaults to localhost)
  */
 export function buildOgImageUrl(title: string, siteUrl?: string): string {
-	const base = siteUrl && siteUrl.length > 0 ? siteUrl : DEFAULT_SITE_URL;
+	const base = (siteUrl && siteUrl.length > 0 ? siteUrl : DEFAULT_SITE_URL).replace(/\/+$/, "");
 	const encodedTitle = encodeURIComponent(title);
 	return `${base}/api/og?title=${encodedTitle}`;
 }
@@ -187,7 +187,7 @@ export function buildOgImageUrl(title: string, siteUrl?: string): string {
  * @param siteUrl  The base site URL (defaults to localhost)
  */
 export function buildCoverImageUrl(title: string, category?: string, siteUrl?: string): string {
-	const base = siteUrl && siteUrl.length > 0 ? siteUrl : DEFAULT_SITE_URL;
+	const base = (siteUrl && siteUrl.length > 0 ? siteUrl : DEFAULT_SITE_URL).replace(/\/+$/, "");
 	const encodedTitle = encodeURIComponent(title);
 	const params = category
 		? `?title=${encodedTitle}&category=${encodeURIComponent(category)}`

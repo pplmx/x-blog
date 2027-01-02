@@ -129,6 +129,7 @@ async function restorePageRevision(pageId: number, revisionId: number) {
 		published: restored.published,
 		language: restored.language ?? "zh",
 	};
+	editingBaseline = JSON.stringify(editingForm.value);
 	return restored;
 }
 

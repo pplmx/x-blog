@@ -334,6 +334,18 @@ async function precacheOfflineFallback() {
 	} catch {
 		/* offline at install time — retry on next SW update */
 	}
+	try {
+		// Precache the offline library shell too: the fallback page links to
+		// /offline, and without a cached shell an offline navigation to it
+		// would bounce back to the same fallback forever.
+		const shellUrl = new URL("/offline", self.location.origin).href;
+		const response = await fetch(shellUrl, { credentials: "same-origin", cache: "reload" });
+		if (!response?.ok) return;
+		const key = canonicalDocumentUrl(new URL(shellUrl)).href;
+		await putBounded(OFFLINE_CACHE_NAME, OFFLINE_CACHE_MAX, key, response);
+	} catch {
+		/* offline at install time — retry on next SW update */
+	}
 }
 
 /**

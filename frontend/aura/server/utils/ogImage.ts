@@ -113,7 +113,8 @@ export async function renderDynamicImage(
 
 	const query = getQuery(event);
 	const title = typeof query.title === "string" ? query.title : undefined;
-	const site = typeof query.site === "string" ? query.site : SITE_META.name;
+	const site =
+		typeof query.site === "string" && query.site.trim().length > 0 ? query.site : SITE_META.name;
 	const type = options.queryType ? (query.type === "website" ? "website" : "article") : undefined;
 
 	event.res.setHeader(

@@ -10,7 +10,7 @@
   page is the management loop that completes the feature.
 -->
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 
 import {
 	type AdminDigestSendSummary,
@@ -21,6 +21,7 @@ import {
 	useAdminNewsletterSubscribers,
 } from "~~/api/admin/newsletter";
 import { apiErrorMessage } from "~~/api/errors";
+import { getCurrentAdmin } from "~~/api/admin/users";
 import AdminPagination from "~~/components/AdminPagination.vue";
 import { formatShortDate } from "~~/composables/apiDate";
 import { useDebouncedValue } from "~~/composables/useDebouncedValue";
@@ -87,6 +88,17 @@ const {
 const digestBusy = ref(false);
 const digestResult = ref<AdminDigestSendSummary | null>(null);
 const digestError = ref<string | null>(null);
+// Preview/send are superuser-only on the backend; default visible so a failed
+// /me probe never hides controls from a superuser, and hide for editors.
+const canDigest = ref(true);
+onMounted(async () => {
+	try {
+		const me = await getCurrentAdmin();
+		if (me.role !== "superuser") canDigest.value = false;
+	} catch {
+		/* keep visible default on probe failure */
+	}
+});
 
 async function runDigest(dryRun: boolean) {
 	if (digestBusy.value) return; // single-flight across preview + send
@@ -168,7 +180,7 @@ async function removeSubscriber(id: number, email: string) {
 				<h2 class="text-base font-semibold text-gray-900 dark:text-white">
 					{{ t("admin.newsletter.digestPanel.title") }}
 				</h2>
-				<div class="flex items-center gap-2">
+				<div v-if="canDigest" class="flex items-center gap-2">
 					<button
 						type="button"
 						:disabled="digestBusy"

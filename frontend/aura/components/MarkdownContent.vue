@@ -330,11 +330,11 @@ function tooltipCoords(
 	return { top, left, width };
 }
 
-function footnoteDefinitionText(label: string): string | null {
+function footnoteDefinitionText(definitionId: string): string | null {
 	const root = rootEl.value;
 	if (!root) return null;
 	const definition = Array.from(root.querySelectorAll<HTMLElement>("li[id]")).find(
-		(element) => element.id === `fn:${label}`,
+		(element) => element.id === definitionId,
 	);
 	if (!definition) return null;
 	const clone = definition.cloneNode(true) as HTMLElement;
@@ -349,9 +349,17 @@ function showFootnotePreview(event: Event): void {
 	const anchor = target.closest<HTMLAnchorElement>("a.footnote-ref");
 	if (!anchor) return;
 	const href = anchor.getAttribute("href") ?? "";
-	if (!href.startsWith("#fn:")) return;
-	const label = anchor.textContent?.trim() || href.slice(4);
-	const text = footnoteDefinitionText(label);
+	if (!href.startsWith("#")) return;
+	let definitionId: string;
+	try {
+		definitionId = decodeURIComponent(href.slice(1));
+	} catch {
+		definitionId = href.slice(1);
+	}
+	if (!definitionId.includes("fn:")) return;
+	const label =
+		anchor.textContent?.trim() || definitionId.slice(definitionId.lastIndexOf("fn:") + 3);
+	const text = footnoteDefinitionText(definitionId);
 	if (!text) {
 		hideNotePreviews();
 		return;

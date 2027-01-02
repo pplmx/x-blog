@@ -566,7 +566,12 @@ function syncReactionSets(list: Comment[]): void {
 	flaggedCommentIds.value = flagged;
 }
 
-watch(visibleComments, syncReactionSets, { immediate: true });
+// Read persisted reaction state only after hydration: reading localStorage
+// during setup makes the client’s first render disagree with SSR markup.
+watch(visibleComments, syncReactionSets);
+onMounted(() => {
+	syncReactionSets(visibleComments.value);
+});
 
 // --- Comment likes ---
 function markCommentLiked(id: number): void {

@@ -966,11 +966,12 @@ describe("Admin Comments Page", () => {
 				const wrapper = await mountWithSuspense(CommentsPage);
 				await flushPromises();
 
-				// Editor role downgrades batch UI: no row/select-all checkboxes and
-				// no batch action buttons (they would 403 on the backend anyway).
-				expect(wrapper.findAll('input[type="checkbox"]')).toHaveLength(0);
+				// Editors can still select rows and batch-delete; only the
+				// superuser-only approve/reject actions are hidden.
+				expect(wrapper.findAll('input[type="checkbox"]').length).toBeGreaterThan(0);
 				expect(wrapper.findAll("button").some((b) => b.text().includes("批量通过"))).toBe(false);
-				expect(wrapper.text()).not.toContain("全选");
+				expect(wrapper.findAll("button").some((b) => b.text().includes("批量拒绝"))).toBe(false);
+				expect(wrapper.text()).toContain("全选");
 			} finally {
 				globalThis.$fetch = originalFetch;
 				localStorage.removeItem("admin_token");

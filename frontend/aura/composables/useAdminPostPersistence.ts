@@ -161,11 +161,12 @@ export function useAdminPostPersistence(options: AdminPostPersistenceOptions) {
 		if (isSubmitting.value || (options.isNotifying.value && !force)) return;
 		if (!isDirty.value) return;
 
-		const startedSnapshot = snapshot();
+		let startedSnapshot = snapshot();
 		const draftScopeAtStart = draftScope();
 		const payload = serializePayload();
 
 		let targetId: number | null = postId;
+		const wasCreate = targetId === null && autosavedId === null;
 		if (targetId === null) {
 			targetId = autosavedId;
 			if (targetId === null) {
@@ -184,6 +185,18 @@ export function useAdminPostPersistence(options: AdminPostPersistenceOptions) {
 					? await createAdminPost(withCreateTags(payload))
 					: await updateAdminPost(targetId, payload);
 			const createdId = created.id;
+			if (wasCreate && createdId !== null && payload.slug && !formData.value.slug) {
+				// The create used a generated slug; keep the editor in sync so the
+				// next update does not send an empty (422-invalid) slug.
+				formData.value.slug = payload.slug;
+				try {
+					const baseline = JSON.parse(startedSnapshot) as Record<string, unknown>;
+					baseline.slug = payload.slug;
+					startedSnapshot = JSON.stringify(baseline);
+				} catch {
+					/* non-JSON snapshot fallback leaves dirty detection conservative */
+				}
+			}
 			if (targetId === null && createdId !== null) {
 				autosavedId = createdId;
 				hydratedId.value = createdId;
@@ -307,7 +320,7 @@ export function useAdminPostPersistence(options: AdminPostPersistenceOptions) {
 			clearTimeout(autosaveTimer);
 			autosaveTimer = undefined;
 
-			const startedSnapshot = snapshot();
+			let startedSnapshot = snapshot();
 			const draftScopeAtStart = draftScope();
 			const payload = serializePayload();
 			if (isNew && !payload.slug && payload.title) {
@@ -320,6 +333,16 @@ export function useAdminPostPersistence(options: AdminPostPersistenceOptions) {
 				if (created.id !== null) {
 					autosavedId = created.id;
 					hydratedId.value = created.id;
+					if (payload.slug && !formData.value.slug) {
+						formData.value.slug = payload.slug;
+						try {
+							const baseline = JSON.parse(startedSnapshot) as Record<string, unknown>;
+							baseline.slug = payload.slug;
+							startedSnapshot = JSON.stringify(baseline);
+						} catch {
+							/* keep conservative dirty state */
+						}
+					}
 				}
 				options.onPersisted?.("create");
 				options.navigate(`/admin/posts/${created.id}`, { replace: true });

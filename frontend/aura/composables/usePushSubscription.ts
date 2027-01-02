@@ -195,8 +195,9 @@ export function createPushSubscriptionController(config: PushSubscriptionControl
 				return;
 			}
 			status.value = "subscribing";
+			let sub: PushSubscription | null = null;
 			try {
-				const sub = await ensurePushSubscription(publicKey);
+				sub = await ensurePushSubscription(publicKey);
 				if (!sub) {
 					status.value = "denied";
 					return;
@@ -204,9 +205,12 @@ export function createPushSubscriptionController(config: PushSubscriptionControl
 				await config.sync(sub, "subscribe");
 				status.value = "subscribed";
 			} catch (err) {
-				// Transient failure: revert to a retryable "idle" and rethrow so the
-				// initiating caller surfaces it (per-call-site feedback, never a
-				// global error banner on the wrong widget).
+				// Do not leave a browser subscription alive when the backend upsert
+				// failed; otherwise reload init() sees it and reports "subscribed"
+				// forever without any deliverable endpoint row.
+				if (sub && typeof sub.unsubscribe === "function") {
+					await sub.unsubscribe().catch(() => undefined);
+				}
 				status.value = "idle";
 				throw err;
 			}
